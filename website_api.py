@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import psycopg
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 
 app = Flask(__name__)
 
@@ -124,11 +124,7 @@ def prepare_database():
 
 @app.get("/")
 def home():
-    return jsonify({
-        "ok": True,
-        "service": "Earnova Website API",
-        "version": "1.0"
-    })
+    return send_from_directory(BASE_DIR, "website.html")
 
 
 @app.get("/health")

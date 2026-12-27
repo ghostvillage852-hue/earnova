@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Earnova — Earn Smarter</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080d12;color:#f4f7f5;font-family:Arial,sans-serif;min-height:100vh}
+:root{--green:#a3ff5b;--muted:#89958e;--card:#111a20}
+header{height:75px;border-bottom:1px solid #202b30;display:flex;align-items:center;justify-content:space-between;padding:0 7%}
+.logo{font-size:25px;font-weight:900;letter-spacing:-1px}
+.logo span{color:var(--green)}
+.tag{color:var(--green);font-size:12px;border:1px solid #39532b;padding:8px 12px;border-radius:20px}
+main{max-width:1050px;margin:55px auto;padding:20px;display:grid;grid-template-columns:1fr 390px;gap:60px;align-items:center}
+.hero h1{font-size:55px;line-height:1.1;margin:15px 0}
+.hero h1 span{color:var(--green)}
+.hero p{color:var(--muted);line-height:1.8;max-width:440px}
+.features{display:flex;gap:12px;flex-wrap:wrap;margin-top:35px}
+.feature{background:var(--card);padding:14px;border-radius:12px;color:#c8d2cc;font-size:13px}
+.card{background:var(--card);border:1px solid #27343a;border-radius:20px;padding:27px;box-shadow:0 20px 70px #0008}
+.tabs{display:flex;background:#080d12;padding:5px;border-radius:10px;margin-bottom:25px}
+.tabs button{width:50%;background:none;color:#9ba9a0;border:0;padding:12px;border-radius:8px;cursor:pointer}
+.tabs button.active{background:var(--green);color:#10170c;font-weight:bold}
+h2{margin:0 0 8px;font-size:25px}
+.sub{color:var(--muted);font-size:13px;margin-bottom:25px}
+label{display:block;font-size:13px;margin:16px 0 8px;color:#c5d0c9}
+input{width:100%;padding:14px;background:#080d12;border:1px solid #303e43;border-radius:9px;color:white;outline:none}
+input:focus{border-color:var(--green)}
+.primary{width:100%;padding:15px;margin-top:22px;border:0;border-radius:9px;background:var(--green);color:#10170c;font-size:15px;font-weight:800;cursor:pointer}
+.primary:disabled{opacity:.5}
+.message{font-size:13px;margin-top:15px;line-height:1.5;color:var(--green)}
+.hidden{display:none!important}
+.dashboard{max-width:900px;margin:50px auto;padding:20px}
+.balance{background:linear-gradient(120deg,#182b1b,#14251b);border:1px solid #456c35;padding:30px;border-radius:18px;margin:25px 0}
+.balance small{color:#b4c5ad}
+.amount{font-size:42px;font-weight:800;color:var(--green);margin-top:12px}
+.info{background:var(--card);padding:22px;border-radius:14px;color:#cbd5ce;line-height:1.8}
+.logout{background:none;color:#ff8888;border:1px solid #754343;padding:10px 15px;border-radius:8px;cursor:pointer}
+@media(max-width:750px){main{grid-template-columns:1fr;gap:30px;margin:20px auto}.hero h1{font-size:40px}.hero p{font-size:14px}header{padding:0 20px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">EARNO<span>VA</span></div>
+ <div class="tag">● EARN SMARTER</div>
+</header>
+
+<main id="auth">
+ <section class="hero">
+  <div class="tag">WELCOME TO EARNO​VA</div>
+  <h1>Turn Your Time<br>Into <span>Rewards.</span></h1>
+  <p>Discover opportunities, complete tasks and track your earnings from one simple dashboard.</p>
+  <div class="features">
+   <div class="feature">✦ Simple Tasks</div>
+   <div class="feature">✦ Secure Account</div>
+   <div class="feature">✦ USD Balance</div>
+  </div>
+ </section>
+
+ <section class="card">
+  <div class="tabs">
+   <button id="loginTab" class="active" onclick="showForm('login')">Login</button>
+   <button id="registerTab" onclick="showForm('register')">Sign Up</button>
+  </div>
+  <div id="formArea">
+   <h2 id="formTitle">Welcome Back</h2>
+   <div class="sub" id="formSub">Login to your Earnova account.</div>
+   <form id="authForm">
+    <label>Email Address</label>
+    <input id="email" type="email" placeholder="you@example.com" maxlength="254" required>
+    <label>Password</label>
+    <input id="password" type="password" placeholder="Enter your password" minlength="8" required>
+    <button class="primary" id="submitBtn">Login to Account →</button>
+   </form>
+   <div id="message" class="message"></div>
+  </div>
+ </section>
+</main>
+
+<section id="dashboard" class="dashboard hidden">
+ <h1>Welcome to Earnova 👋</h1>
+ <p style="color:#89958e">Your personal earning dashboard</p>
+ <div class="balance">
+  <small>AVAILABLE BALANCE</small>
+  <div class="amount" id="balance">$0.00</div>
+  <small id="userEmail"></small>
+ </div>
+ <div class="info">
+  <b>Account Overview</b><br>
+  Your account has been created successfully.<br>
+  Tasks, referrals, deposits and withdrawals will be added in upcoming development steps.
+ </div>
+ <button class="logout" style="margin-top:20px" onclick="logout()">Logout</button>
+</section>
+
+<script>
+let mode='login';
+const API='';
+function showForm(type){
+ mode=type;
+ document.getElementById('loginTab').classList.toggle('active',type==='login');
+ document.getElementById('registerTab').classList.toggle('active',type==='register');
+ document.getElementById('formTitle').textContent=type==='login'?'Welcome Back':'Create Account';
+ document.getElementById('formSub').textContent=type==='login'?'Login to your Earnova account.':'Join Earnova and start your journey.';
+ document.getElementById('submitBtn').textContent=type==='login'?'Login to Account →':'Create Account →';
+ document.getElementById('message').textContent='';
+}
+async function request(path,body,token){
+ const headers={'Content-Type':'application/json'};
+ if(token)headers.Authorization='Bearer '+token;
+ const res=await fetch(API+path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined});
+ const data=await res.json();
+ if(!res.ok)throw new Error(data.error||'Request failed');
+ return data;
+}
+document.getElementById('authForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const btn=document.getElementById('submitBtn');
+ const msg=document.getElementById('message');
+ btn.disabled=true;msg.textContent='Please wait...';
+ try{
+  const data=await request('/api/auth/'+mode,{
+   email:document.getElementById('email').value,
+   password:document.getElementById('password').value
+  });
+  sessionStorage.setItem('earnova_token',data.token);
+  await loadDashboard();
+ }catch(err){msg.textContent=err.message;}
+ finally{btn.disabled=false;}
+});
+async function loadDashboard(){
+ const token=sessionStorage.getItem('earnova_token');
+ if(!token)return;
+ try{
+  const data=await request('/api/auth/me',null,token);
+  document.getElementById('auth').classList.add('hidden');
+  document.getElementById('dashboard').classList.remove('hidden');
+  document.getElementById('balance').textContent='$'+data.user.balance;
+  document.getElementById('userEmail').textContent=data.user.email;
+ }catch(e){
+  sessionStorage.removeItem('earnova_token');
+ }
+}
+async function logout(){
+ const token=sessionStorage.getItem('earnova_token');
+ try{await request('/api/auth/logout',{},token);}catch(e){}
+ sessionStorage.removeItem('earnova_token');
+ location.reload();
+}
+loadDashboard();
+</script>
+</body>
+</html>
