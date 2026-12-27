@@ -54,7 +54,40 @@ h1{font-size:27px;margin:0 0 8px}
  .content{padding:18px}
  .grid{grid-template-columns:1fr 1fr}
 }
+
+@media(max-width:760px){
+ .sidebar{
+  display:flex;
+  flex-direction:column;
+  overflow:visible;
+  gap:8px;
+  padding:14px;
+  background:#0c1418;
+ }
+ .navbtn{
+  width:100%;
+  min-height:52px;
+  text-align:left;
+  margin:0;
+  padding:15px 18px;
+  border:1px solid #263b32;
+  border-radius:12px;
+  background:linear-gradient(110deg,#111e19,#10171c);
+  font-size:15px;
+  font-weight:600;
+  transition:.2s;
+ }
+ .navbtn.active{
+  background:linear-gradient(110deg,#203c25,#14251c);
+  border-color:#a3ff5b;
+  color:#a3ff5b;
+  box-shadow:0 0 14px #a3ff5b22;
+ }
+ .navbtn:hover{transform:translateX(3px)}
+ .logout{margin-top:8px!important}
+}
 @media(max-width:420px){.grid{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
