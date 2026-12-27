@@ -10,6 +10,7 @@ import psycopg
 from flask import Flask, request, jsonify, send_from_directory
 
 app = Flask(__name__)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 SESSION_DAYS = 7
