@@ -48,6 +48,12 @@ def ensure_schema():
             """)
 
             conn.execute("""
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS role VARCHAR(20)
+                NOT NULL DEFAULT 'user'
+            """)
+
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS user_sessions (
                     id BIGSERIAL PRIMARY KEY,
                     user_id BIGINT NOT NULL REFERENCES users(id)
@@ -63,8 +69,83 @@ def ensure_schema():
                 ON user_sessions(user_id)
             """)
 
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS wallet_transactions (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL REFERENCES users(id),
+                    entry_type VARCHAR(10) NOT NULL
+                        CHECK (entry_type IN ('credit', 'debit')),
+                    category VARCHAR(30) NOT NULL,
+                    amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
+                    reference VARCHAR(120) UNIQUE,
+                    description TEXT,
+                    status VARCHAR(20) NOT NULL DEFAULT 'posted'
+                        CHECK (status IN ('pending', 'posted', 'reversed')),
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS wallet_user_history_idx
+                ON wallet_transactions(user_id, created_at DESC)
+            """)
+
         schema_ready = True
 
+
+
+def apply_wallet_transaction(user_id, entry_type, category,
+                             amount_cents, reference, description=""):
+    allowed_types = {"credit", "debit"}
+    allowed_categories = {
+        "deposit", "withdrawal", "ad_reward",
+        "referral", "admin_adjustment", "refund"
+    }
+
+    if entry_type not in allowed_types:
+        raise ValueError("Invalid transaction type")
+
+    if category not in allowed_categories:
+        raise ValueError("Invalid transaction category")
+
+    if not isinstance(amount_cents, int) or amount_cents <= 0:
+        raise ValueError("Amount must be a positive integer in cents")
+
+    if not isinstance(reference, str) or not reference.strip():
+        raise ValueError("Unique transaction reference is required")
+
+    with get_db() as conn:
+        if entry_type == "credit":
+            row = conn.execute("""
+                UPDATE users
+                SET balance_cents = balance_cents + %s
+                WHERE id = %s AND status = 'active'
+                RETURNING balance_cents
+            """, (amount_cents, user_id)).fetchone()
+        else:
+            row = conn.execute("""
+                UPDATE users
+                SET balance_cents = balance_cents - %s
+                WHERE id = %s
+                  AND status = 'active'
+                  AND balance_cents >= %s
+                RETURNING balance_cents
+            """, (amount_cents, user_id, amount_cents)).fetchone()
+
+        if not row:
+            raise ValueError("User unavailable or insufficient balance")
+
+        conn.execute("""
+            INSERT INTO wallet_transactions
+            (user_id, entry_type, category, amount_cents,
+             reference, description)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (
+            user_id, entry_type, category, amount_cents,
+            reference.strip(), description
+        ))
+
+        return row[0]
 
 def error(message, status=400):
     return jsonify({"ok": False, "error": message}), status
@@ -252,6 +333,83 @@ def me():
         }
     })
 
+
+
+@app.get("/api/wallet/history")
+def wallet_history():
+    user = authenticated_user()
+    if not user:
+        return error("Authentication required", 401)
+
+    try:
+        limit = int(request.args.get("limit", 50))
+        limit = max(1, min(limit, 100))
+    except (TypeError, ValueError):
+        limit = 50
+
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT id, entry_type, category, amount_cents,
+                   reference, description, status, created_at
+            FROM wallet_transactions
+            WHERE user_id = %s
+            ORDER BY created_at DESC, id DESC
+            LIMIT %s
+        """, (user["id"], limit)).fetchall()
+
+    transactions = [{
+        "id": row[0],
+        "type": row[1],
+        "category": row[2],
+        "amount": f"{row[3] / 100:.2f}",
+        "reference": row[4],
+        "description": row[5],
+        "status": row[6],
+        "created_at": row[7].isoformat()
+    } for row in rows]
+
+    return jsonify({
+        "ok": True,
+        "transactions": transactions
+    })
+
+
+@app.post("/api/admin/bootstrap")
+def admin_bootstrap():
+    expected = os.getenv("ADMIN_BOOTSTRAP_SECRET", "")
+    data = request.get_json(silent=True) or {}
+    supplied = data.get("secret", "")
+    email = str(data.get("email", "")).strip().lower()
+
+    if not expected or not isinstance(supplied, str):
+        return error("Admin setup is unavailable", 403)
+
+    if not secrets.compare_digest(supplied, expected):
+        return error("Invalid setup secret", 403)
+
+    with get_db() as conn:
+        admin_count = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE role = 'admin'"
+        ).fetchone()[0]
+
+        if admin_count:
+            return error("An admin account already exists", 409)
+
+        row = conn.execute("""
+            UPDATE users
+            SET role = 'admin'
+            WHERE email = %s AND role = 'user'
+            RETURNING id, email, role
+        """, (email,)).fetchone()
+
+        if not row:
+            return error("User account not found", 404)
+
+    return jsonify({
+        "ok": True,
+        "message": "Admin account created",
+        "user": {"id": row[0], "email": row[1], "role": row[2]}
+    })
 
 @app.post("/api/auth/logout")
 def logout():
