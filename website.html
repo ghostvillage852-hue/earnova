@@ -663,6 +663,17 @@ button:active{transform:scale(.97)}
 
  <div class="panel admin-panel-card">
   <div class="admin-card-heading">
+   <div class="admin-card-icon">👥</div>
+   <div><h3>Referral Reward Settings</h3><p>Manage the reward for each successfully activated referral.</p></div>
+  </div>
+  <label>Reward Per Activated Referral (USD)</label>
+  <input id="adminReferralReward" type="number" min="0.01" max="1000" step="0.01" value="0.50">
+  <button class="primary" onclick="saveReferralSettings()">Save Referral Reward</button>
+  <div id="adminReferralMessage" class="msg"></div>
+ </div>
+
+ <div class="panel admin-panel-card">
+  <div class="admin-card-heading">
    <div class="admin-card-icon">📋</div>
    <div><h3>Pending Activation Requests</h3><p>Review submitted payment details.</p></div>
   </div>
@@ -749,15 +760,41 @@ button:active{transform:scale(.97)}
 
 <section id="referral" class="page">
  <div class="page-heading">
-  <span class="eyebrow">GROW WITH EARNOVA</span>
+  <span class="eyebrow">GROW WITH EARNO VA</span>
   <h2>Referral Program 👥</h2>
-  <p class="muted">Invite and connect with other members.</p>
+  <p class="muted">Invite friends and earn rewards after successful activation.</p>
  </div>
- <div class="service-hero">
-  <div class="service-icon">♧</div>
-  <h3>Invite Friends</h3>
-  <span class="coming-label">COMING SOON</span>
-  <p>Referral links, tracking and reward details will be available after the referral system launches.</p>
+
+ <div class="panel">
+  <h3>Your Referral Link 🔗</h3>
+  <p class="muted">Share this link with your friends.</p>
+  <input id="referralLink" readonly>
+  <button class="primary" onclick="copyReferralLink()">Copy Referral Link</button>
+  <p id="referralMessage" class="msg"></p>
+  <p>Referral Code: <strong id="referralCode">------</strong></p>
+ </div>
+
+ <div class="quick">
+  <div class="quickcard">
+   <strong>Total Invites</strong>
+   <div class="number" id="totalInvites">0</div>
+  </div>
+  <div class="quickcard">
+   <strong>Activated Referrals</strong>
+   <div class="number" id="activatedReferrals">0</div>
+  </div>
+  <div class="quickcard">
+   <strong>Total Rewards</strong>
+   <div class="number" id="totalReferralRewards">$0.00</div>
+  </div>
+  <div class="quickcard">
+   <strong>Reward Per Activation</strong>
+   <div class="number" id="referralRewardRate">$0.50</div>
+  </div>
+ </div>
+
+ <div class="notice">
+  Referral rewards are credited to the referrer's USD Wallet only after the invited user's activation payment is verified and approved by Admin.
  </div>
 </section>
 </main>
@@ -793,7 +830,12 @@ async function request(path,body,token,method){
 authForm.addEventListener('submit',async e=>{
  e.preventDefault();submitBtn.disabled=true;message.textContent='Please wait...';
  try{
-  const data=await request('/api/auth/'+mode,{email:email.value,password:password.value});
+  const payload={email:email.value,password:password.value};
+  if(mode==='register'){
+   const code=new URLSearchParams(window.location.search).get('ref')||'';
+   if(code)payload.referral_code=code;
+  }
+  const data=await request('/api/auth/'+mode,payload);
   sessionStorage.setItem('earnova_token',data.token);
   await loadDashboard();
  }catch(err){message.textContent=err.message;}
@@ -859,6 +901,7 @@ activationForm.addEventListener('submit',async e=>{
 async function openAdmin(){
  go('adminPanel');
  await loadAdminSettings();
+ await loadReferralSettings();
  await loadActivationRequests();
 }
 
@@ -870,6 +913,24 @@ async function loadAdminSettings(){
   adminBkash.value=data.activation.bkash_number;
   adminNagad.value=data.activation.nagad_number;
  }catch(e){adminSettingsMessage.textContent=e.message;}
+}
+
+async function loadReferralSettings(){
+ try{
+  const token=sessionStorage.getItem('earnova_token');
+  const data=await request('/api/admin/referral/settings',null,token);
+  adminReferralReward.value=data.referral.reward_usd;
+ }catch(e){adminReferralMessage.textContent=e.message;}
+}
+
+async function saveReferralSettings(){
+ try{
+  const token=sessionStorage.getItem('earnova_token');
+  const data=await request('/api/admin/referral/settings',{
+   reward_usd:adminReferralReward.value
+  },token,'PUT');
+  adminReferralMessage.textContent='Referral reward saved: $'+data.reward_usd;
+ }catch(e){adminReferralMessage.textContent=e.message;}
 }
 
 async function saveActivationSettings(){
@@ -924,6 +985,32 @@ async function reviewActivation(id,decision){
   await loadActivationRequests();
  }catch(e){alert(e.message);}
 }
+async function loadReferralData(){
+ try{
+  const token=sessionStorage.getItem('earnova_token');
+  const data=await request('/api/referral/me',null,token);
+  const r=data.referral;
+  referralCode.textContent=r.referral_code;
+  referralLink.value=window.location.origin+'/?ref='+r.referral_code;
+  totalInvites.textContent=r.total_invites;
+  activatedReferrals.textContent=r.activated_referrals;
+  totalReferralRewards.textContent='$'+r.total_rewards;
+  referralRewardRate.textContent='$'+r.reward_per_activation;
+ }catch(e){
+  referralMessage.textContent=e.message;
+ }
+}
+
+async function copyReferralLink(){
+ try{
+  await navigator.clipboard.writeText(referralLink.value);
+  referralMessage.textContent='Referral link copied!';
+ }catch(e){
+  referralLink.select();
+  referralMessage.textContent='Select and copy the referral link.';
+ }
+}
+
 function go(id,btn){
  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
  document.getElementById(id).classList.add('active');
@@ -933,6 +1020,7 @@ function go(id,btn){
   const map={home:0,work:1,create:2,wallet:3,profile:4};
   if(map[id]!==undefined)document.querySelectorAll('.bottom button')[map[id]].classList.add('active');
  }
+ if(id==='referral')loadReferralData();
  window.scrollTo(0,0);
 }
 async function logout(){

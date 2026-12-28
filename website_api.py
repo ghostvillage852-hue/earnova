@@ -66,6 +66,11 @@ def ensure_schema():
             """)
 
             conn.execute("""
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS referred_by BIGINT REFERENCES users(id)
+            """)
+
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS platform_settings (
                     setting_key VARCHAR(60) PRIMARY KEY,
                     setting_value TEXT NOT NULL,
@@ -78,7 +83,8 @@ def ensure_schema():
                 INSERT INTO platform_settings (setting_key, setting_value)
                 VALUES ('activation_fee_bdt', '30'),
                        ('bkash_number', ''),
-                       ('nagad_number', '')
+                       ('nagad_number', ''),
+                       ('referral_reward_cents', '50')
                 ON CONFLICT (setting_key) DO NOTHING
             """)
 
@@ -204,6 +210,25 @@ def ensure_schema():
                     review_note TEXT,
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 )
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS referral_rewards (
+                    id BIGSERIAL PRIMARY KEY,
+                    referrer_user_id BIGINT NOT NULL REFERENCES users(id),
+                    referred_user_id BIGINT NOT NULL UNIQUE REFERENCES users(id),
+                    activation_payment_id BIGINT NOT NULL UNIQUE
+                        REFERENCES activation_payments(id),
+                    amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
+                    wallet_transaction_id BIGINT UNIQUE
+                        REFERENCES wallet_transactions(id),
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS referral_rewards_referrer_idx
+                ON referral_rewards(referrer_user_id, created_at DESC)
             """)
 
         schema_ready = True
@@ -346,6 +371,9 @@ def register():
 
     email = str(data.get("email", "")).strip().lower()
     password = data.get("password", "")
+    referral_code = str(data.get("referral_code", "")).strip()
+    if referral_code and not re.fullmatch(r"[0-9]{6}", referral_code):
+        return error("Invalid referral code")
 
     if not isinstance(password, str):
         return error("Invalid password")
@@ -366,14 +394,27 @@ def register():
 
     try:
         with get_db() as conn:
+            referrer_id = None
+            if referral_code:
+                referrer = conn.execute("""
+                    SELECT id FROM users
+                    WHERE user_code = %s
+                      AND status = 'active'
+                      AND activation_status = 'active'
+                """, (referral_code,)).fetchone()
+                if not referrer:
+                    return error("Referral code is invalid or inactive", 400)
+                referrer_id = referrer[0]
+
             while True:
                 code = str(100000 + secrets.randbelow(900000))
                 row = conn.execute(
-                    "INSERT INTO users (email, password_hash, user_code, activation_status) "
-                    "VALUES (%s, %s, %s, 'pending') "
+                    "INSERT INTO users "
+                    "(email, password_hash, user_code, activation_status, referred_by) "
+                    "VALUES (%s, %s, %s, 'pending', %s) "
                     "ON CONFLICT (user_code) DO NOTHING "
                     "RETURNING id, email, user_code",
-                    (email, password_hash, code)
+                    (email, password_hash, code, referrer_id)
                 ).fetchone()
                 if row:
                     break
@@ -559,6 +600,49 @@ def submit_activation_payment():
         return error("Could not submit payment request", 500)
 
 
+@app.get("/api/referral/me")
+def referral_me():
+    user = authenticated_user()
+    if not user:
+        return error("Authentication required", 401)
+
+    try:
+        with get_db() as conn:
+            stats = conn.execute("""
+                SELECT
+                    (SELECT COUNT(*) FROM users
+                     WHERE referred_by = %s),
+                    (SELECT COUNT(*) FROM referral_rewards
+                     WHERE referrer_user_id = %s),
+                    (SELECT COALESCE(SUM(amount_cents), 0)
+                     FROM referral_rewards
+                     WHERE referrer_user_id = %s)
+            """, (user["id"], user["id"], user["id"])).fetchone()
+
+            setting = conn.execute("""
+                SELECT setting_value
+                FROM platform_settings
+                WHERE setting_key = 'referral_reward_cents'
+            """).fetchone()
+
+        reward_cents = int(setting[0]) if setting else 50
+
+        return jsonify({
+            "ok": True,
+            "referral": {
+                "referral_code": user["user_code"],
+                "total_invites": stats[0],
+                "activated_referrals": stats[1],
+                "total_rewards": f"{stats[2] / 100:.2f}",
+                "reward_per_activation": f"{reward_cents / 100:.2f}"
+            }
+        })
+
+    except Exception:
+        app.logger.exception("Referral information failed")
+        return error("Could not load referral information", 500)
+
+
 @app.get("/api/wallet/history")
 def wallet_history():
     user = authenticated_user()
@@ -664,6 +748,63 @@ def require_admin():
     if user.get("role") != "admin":
         return None, error("Admin access required", 403)
     return user, None
+
+
+@app.get("/api/admin/referral/settings")
+def admin_referral_settings():
+    admin, failure = require_admin()
+    if failure:
+        return failure
+
+    with get_db() as conn:
+        row = conn.execute("""
+            SELECT setting_value
+            FROM platform_settings
+            WHERE setting_key = 'referral_reward_cents'
+        """).fetchone()
+
+    cents = int(row[0]) if row else 50
+    return jsonify({
+        "ok": True,
+        "referral": {
+            "reward_usd": f"{cents / 100:.2f}"
+        }
+    })
+
+
+@app.put("/api/admin/referral/settings")
+def update_admin_referral_settings():
+    admin, failure = require_admin()
+    if failure:
+        return failure
+
+    data = request.get_json(silent=True) or {}
+    amount = str(data.get("reward_usd", "")).strip()
+
+    if not re.fullmatch(r"(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,2})?", amount):
+        return error("Enter a valid reward amount (up to 2 decimal places)")
+
+    parts = amount.split(".")
+    cents = int(parts[0]) * 100
+    if len(parts) == 2:
+        cents += int(parts[1].ljust(2, "0"))
+
+    if cents < 1 or cents > 100000:
+        return error("Reward must be between $0.01 and $1000.00")
+
+    with get_db() as conn:
+        conn.execute("""
+            INSERT INTO platform_settings (setting_key, setting_value)
+            VALUES ('referral_reward_cents', %s)
+            ON CONFLICT (setting_key)
+            DO UPDATE SET setting_value = EXCLUDED.setting_value
+        """, (str(cents),))
+
+    return jsonify({
+        "ok": True,
+        "message": "Referral reward updated",
+        "reward_usd": f"{cents / 100:.2f}"
+    })
 
 
 @app.get("/api/admin/activation/settings")
@@ -819,6 +960,58 @@ def admin_review_activation(request_id):
                     SET activation_status = 'active'
                     WHERE id = %s
                 """, (payment[1],))
+
+                referred = conn.execute("""
+                    SELECT referred_by
+                    FROM users
+                    WHERE id = %s
+                    FOR UPDATE
+                """, (payment[1],)).fetchone()
+
+                if referred and referred[0]:
+                    setting = conn.execute("""
+                        SELECT setting_value
+                        FROM platform_settings
+                        WHERE setting_key = 'referral_reward_cents'
+                    """).fetchone()
+
+                    reward_cents = int(setting[0]) if setting else 50
+                    if reward_cents <= 0 or reward_cents > 10000000:
+                        raise ValueError("Invalid referral reward setting")
+
+                    credited = conn.execute("""
+                        UPDATE users
+                        SET balance_cents = balance_cents + %s
+                        WHERE id = %s
+                          AND status = 'active'
+                          AND activation_status = 'active'
+                        RETURNING id
+                    """, (reward_cents, referred[0])).fetchone()
+
+                    if credited:
+                        wallet_row = conn.execute("""
+                            INSERT INTO wallet_transactions
+                            (user_id, entry_type, category, amount_cents,
+                             reference, description)
+                            VALUES (%s, 'credit', 'referral', %s, %s, %s)
+                            RETURNING id
+                        """, (
+                            referred[0],
+                            reward_cents,
+                            f"referral_activation:{request_id}",
+                            "Referral reward for activated member"
+                        )).fetchone()
+
+                        conn.execute("""
+                            INSERT INTO referral_rewards
+                            (referrer_user_id, referred_user_id,
+                             activation_payment_id, amount_cents,
+                             wallet_transaction_id)
+                            VALUES (%s, %s, %s, %s, %s)
+                        """, (
+                            referred[0], payment[1], request_id,
+                            reward_cents, wallet_row[0]
+                        ))
 
             conn.execute("""
                 INSERT INTO activation_audit_logs
