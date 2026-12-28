@@ -73,6 +73,338 @@ header{height:75px;background:white;display:flex;align-items:center;justify-cont
 .admin-actions button{flex:1;padding:10px;border:0;border-radius:9px}
 .approve{background:#dff8eb;color:#08794b}
 .reject{background:#ffe8e8;color:#bd3030}
+
+/* EAR NOVA PREMIUM DESIGN SYSTEM */
+:root{
+ --primary:#6735dc;
+ --primary-dark:#4820b5;
+ --lavender:#f1edff;
+ --surface:#ffffff;
+ --text:#19162b;
+ --muted:#77748a;
+ --border:#ece9f5;
+ --shadow:0 10px 35px rgba(65,39,130,.08);
+}
+body{
+ background:linear-gradient(145deg,#faf9ff 0%,#f2effb 100%);
+ color:var(--text);
+ font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+}
+header{
+ background:rgba(255,255,255,.94);
+ backdrop-filter:blur(16px);
+ border-bottom:1px solid var(--border);
+ box-shadow:0 4px 20px rgba(40,25,90,.04);
+}
+.brand{letter-spacing:-1px}
+.brand span{color:var(--primary)}
+button{transition:transform .2s ease,box-shadow .2s ease,background .2s ease}
+button:active{transform:scale(.97)}
+.iconbtn{
+ background:var(--lavender);
+ color:var(--primary);
+ border:1px solid #e9e1ff;
+}
+.avatar{
+ background:linear-gradient(135deg,#8959f4,#5425c9);
+ box-shadow:0 5px 15px #7137e933;
+}
+.container{max-width:720px}
+.auth .box,.activation-card{
+ border:1px solid var(--border);
+ box-shadow:0 18px 55px rgba(65,39,130,.10);
+}
+.auth .box{border-radius:28px;padding:30px}
+.auth input,.activation-card input,.activation-card select{
+ background:#fcfbff;
+ border:1px solid #e8e4f1;
+ transition:border-color .2s,box-shadow .2s;
+}
+.auth input:focus,.activation-card input:focus,.activation-card select:focus{
+ outline:none;
+ border-color:var(--primary);
+ box-shadow:0 0 0 4px #7137e91a;
+}
+.primary{
+ background:linear-gradient(110deg,#8150ed,#5928cc);
+ border-radius:14px;
+ box-shadow:0 8px 20px #7137e933;
+}
+.primary:hover{box-shadow:0 11px 25px #7137e944}
+.quickcard{
+ background:linear-gradient(135deg,#8150ed 0%,#5123c4 100%);
+ box-shadow:0 12px 25px #6333d522;
+ transition:transform .25s,box-shadow .25s;
+}
+.quickcard:hover,.category:hover,.panel:hover{
+ transform:translateY(-3px);
+ box-shadow:0 14px 32px rgba(65,39,130,.12);
+}
+.skill,.category,.panel{
+ border:1px solid rgba(230,225,243,.9);
+ box-shadow:var(--shadow);
+ transition:transform .25s,box-shadow .25s;
+}
+.skill{border-radius:26px}
+.category{border-radius:23px}
+.catlogo{
+ background:linear-gradient(145deg,#f2edff,#e8ddff);
+ color:var(--primary);
+}
+.sectionicon{
+ background:linear-gradient(145deg,#eee8ff,#e1d7ff);
+ color:var(--primary);
+}
+.sectiontitle h3{color:var(--primary)}
+.page.active{animation:pageEnter .3s ease}
+@keyframes pageEnter{
+ from{opacity:0;transform:translateY(7px)}
+ to{opacity:1;transform:translateY(0)}
+}
+.panel{border-radius:23px}
+.notice{border:1px solid #e9e0ff}
+.bottom{
+ height:78px;
+ background:rgba(255,255,255,.97);
+ backdrop-filter:blur(16px);
+ border-top:1px solid var(--border);
+ box-shadow:0 -8px 30px rgba(40,25,90,.06);
+}
+.bottom button.active{color:var(--primary)}
+.bottom button.active .ico{
+ background:var(--lavender);
+ color:var(--primary);
+}
+.tabs button{border-radius:12px}
+.tabs .active{background:var(--primary)}
+.activation-card{border-radius:28px}
+.pay-method{
+ border:1px solid #ece5ff;
+ background:linear-gradient(120deg,#faf8ff,#f1ecff);
+}
+.admin-entry{background:var(--lavender);color:var(--primary)}
+.request-row{border:1px solid var(--border)}
+.logout{border-radius:12px}
+@media(max-width:480px){
+ header{height:66px;padding:0 15px}
+ .container{padding:15px 14px 105px}
+ .auth{margin:25px auto;padding:15px}
+ .auth .box{padding:23px}
+ .quick{gap:11px}
+ .quickcard{padding:16px 14px;border-radius:20px}
+ .category{padding:13px;gap:11px}
+ .catlogo{width:58px;height:58px;font-size:27px}
+ .bottom{height:72px}
+}
+
+/* HOME PREMIUM HERO */\n
+.home-hero{
+ position:relative;overflow:hidden;
+ padding:27px 23px;margin:12px 0 22px;
+ border-radius:27px;color:white;
+ background:linear-gradient(125deg,#8050ed 0%,#592acb 58%,#4320a8 100%);
+ box-shadow:0 16px 35px rgba(91,45,195,.22);
+}
+.hero-topline{font-size:10px;font-weight:800;letter-spacing:2px;opacity:.8}
+.home-hero h2{position:relative;z-index:1;font-size:26px;margin:17px 0 7px;letter-spacing:-.7px}
+.home-hero p{position:relative;z-index:1;margin:0;font-size:13px;color:#eee6ff}
+.hero-bottom{position:relative;z-index:1;display:flex;align-items:center;gap:8px;margin-top:25px;font-size:11px;color:#eee6ff}
+.hero-dot{width:8px;height:8px;border-radius:50%;background:#8ff0c4;box-shadow:0 0 12px #8ff0c4}
+.hero-orb{position:absolute;width:180px;height:180px;border-radius:50%;right:-65px;top:-70px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.13)}
+.hero-orb:after{content:"";position:absolute;width:110px;height:110px;border-radius:50%;right:35px;top:105px;background:rgba(255,255,255,.08)}
+@media(max-width:480px){.home-hero{padding:24px 20px}.home-hero h2{font-size:23px}}
+\n/* PREMIUM QUICK CARDS */
+
+.quick-symbol{font-size:23px;margin-bottom:10px}
+.quick-link{font-size:12px;font-weight:700;margin-top:13px;color:#eee5ff}
+.quickcard{cursor:pointer}
+.skilltitle{color:var(--text)}
+
+
+/* PREMIUM CATEGORY CARDS */
+.category{
+ display:flex;
+ align-items:center;
+ gap:14px;
+ padding:16px;
+ margin:12px 0;
+ border:1px solid var(--border);
+ border-radius:19px;
+ background:var(--surface);
+ box-shadow:0 7px 22px rgba(65,39,130,.055);
+ transition:transform .2s,box-shadow .2s,border-color .2s;
+ cursor:pointer;
+}
+.category:hover{
+ transform:translateY(-3px);
+ box-shadow:0 12px 27px rgba(65,39,130,.11);
+ border-color:#d8cbff;
+}
+.catlogo{
+ width:48px;
+ height:48px;
+ min-width:48px;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ border-radius:15px;
+ background:var(--lavender);
+ color:var(--primary);
+ font-size:23px;
+ font-weight:800;
+}
+.catinfo{flex:1;min-width:0}
+.catinfo strong{display:block;font-size:14px;color:var(--text)}
+.catinfo p{margin:5px 0 0;font-size:11px;color:var(--muted)}
+.category .arrow{
+ width:30px;
+ height:30px;
+ border:0;
+ border-radius:10px;
+ background:#f5f1ff;
+ color:var(--primary);
+ font-size:23px;
+}
+.sectiontitle{margin:25px 0 15px}
+.sectiontitle h3{margin:0;font-size:17px}
+.sectiontitle p{margin:5px 0 0;color:var(--muted);font-size:12px}
+@media(max-width:480px){
+ .category{padding:14px;gap:12px}
+ .catlogo{width:44px;height:44px;min-width:44px}
+}
+
+
+/* PREMIUM WALLET AND PROFILE */
+.page-heading{margin:8px 0 22px}
+.page-heading .eyebrow{font-size:10px;font-weight:800;letter-spacing:2px;color:var(--primary)}
+.page-heading h2{margin:7px 0;font-size:23px;color:var(--text)}
+.page-heading p{margin:0;font-size:12px}
+.wallet-hero{
+ position:relative;overflow:hidden;
+ padding:25px 23px;margin:15px 0 25px;
+ border-radius:25px;color:#fff;
+ background:linear-gradient(125deg,#8050ed,#592acb 60%,#4320a8);
+ box-shadow:0 15px 32px rgba(91,45,195,.20);
+}
+.wallet-label{font-size:10px;font-weight:800;letter-spacing:2px;color:#eee5ff}
+.wallet-hero h1{position:relative;z-index:1;font-size:35px;margin:15px 0 7px;color:#fff}
+.wallet-caption{position:relative;z-index:1;font-size:11px;color:#eee5ff}
+.wallet-decoration{position:absolute;width:150px;height:150px;border-radius:50%;right:-45px;top:-55px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.14)}
+.wallet-section-title{font-size:15px;font-weight:800;color:var(--text);margin:22px 0 12px}
+.wallet-notice{margin-top:18px}
+.profile-card{
+ display:flex;align-items:center;gap:15px;
+ padding:19px;margin:15px 0;
+ background:linear-gradient(120deg,#f0eaff,#fff);
+ border:1px solid #e8defe;border-radius:20px;
+}
+.profile-avatar{
+ width:55px;height:55px;min-width:55px;
+ display:flex;align-items:center;justify-content:center;
+ border-radius:17px;background:#e4d8ff;font-size:25px;
+}
+.profile-card strong{font-size:15px;color:var(--text)}
+.profile-card p{font-size:11px;margin:5px 0 0}
+.profile-details{padding:19px}
+.profile-details h3{margin:0 0 17px}
+.profile-info-row{padding:12px 0;border-bottom:1px solid var(--border)}
+.profile-info-row:last-child{border-bottom:0}
+.profile-info-row span{font-size:11px;font-weight:700;color:var(--muted)}
+.profile-info-row p{font-size:13px;overflow-wrap:anywhere;margin:7px 0 0}
+@media(max-width:480px){
+ .wallet-hero{padding:23px 19px}
+ .wallet-hero h1{font-size:31px}
+}
+
+
+/* PREMIUM SERVICE AND EMPTY STATES */
+.empty-state,.service-hero{
+ text-align:center;padding:30px 22px;margin:15px 0;
+ border:1px solid var(--border);border-radius:23px;
+ background:var(--surface);
+ box-shadow:var(--shadow);
+}
+.empty-icon,.service-icon{
+ width:65px;height:65px;margin:0 auto 17px;
+ display:flex;align-items:center;justify-content:center;
+ border-radius:21px;background:var(--lavender);
+ color:var(--primary);font-size:29px;font-weight:800;
+}
+.empty-icon.small{
+ width:47px;height:47px;min-width:47px;
+ margin:0;border-radius:15px;font-size:21px;
+}
+.empty-state h3,.service-hero h3{
+ margin:0 0 9px;font-size:17px;color:var(--text);
+}
+.empty-state p,.service-hero p{
+ max-width:300px;margin:0 auto 17px;
+ font-size:12px;line-height:1.7;color:var(--muted);
+}
+.coming-label{
+ display:inline-block;padding:7px 12px;
+ border-radius:20px;background:#f0eaff;
+ color:var(--primary);font-size:9px;
+ font-weight:800;letter-spacing:1px;
+}
+.history-option{
+ display:flex;align-items:center;gap:14px;
+ padding:17px;margin:12px 0;
+ border:1px solid var(--border);
+ border-radius:18px;background:var(--surface);
+ box-shadow:0 6px 20px rgba(65,39,130,.045);
+}
+.history-option strong{font-size:13px;color:var(--text)}
+.history-option p{margin:5px 0 0;font-size:11px;color:var(--muted)}
+.service-hero{padding:32px 22px}
+.service-hero .service-icon{background:linear-gradient(135deg,#8050ed,#592acb);color:white}
+
+
+/* PREMIUM ADMIN PANEL */
+.admin-welcome{
+ display:flex;align-items:center;gap:14px;
+ padding:18px;margin:14px 0 20px;
+ border-radius:20px;color:#fff;
+ background:linear-gradient(120deg,#8050ed,#5125bd);
+ box-shadow:0 12px 27px rgba(91,45,195,.17);
+}
+.admin-welcome-icon{
+ width:48px;height:48px;min-width:48px;
+ display:flex;align-items:center;justify-content:center;
+ border-radius:15px;background:rgba(255,255,255,.17);font-size:23px;
+}
+.admin-welcome strong{font-size:15px}
+.admin-welcome p{margin:5px 0 0;font-size:11px;color:#eee5ff}
+.admin-panel-card{padding:20px;margin-bottom:17px}
+.admin-card-heading{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.admin-card-icon{
+ width:43px;height:43px;min-width:43px;
+ display:flex;align-items:center;justify-content:center;
+ border-radius:14px;background:var(--lavender);font-size:20px;
+}
+.admin-card-heading h3{margin:0;font-size:15px}
+.admin-card-heading p{margin:5px 0 0;font-size:11px;color:var(--muted)}
+.admin-panel-card label{display:block;margin:13px 0 7px;font-size:12px;font-weight:700;color:var(--text)}
+.admin-panel-card input{width:100%;box-sizing:border-box}
+.admin-panel-card .primary{width:100%;margin-top:15px}
+
+
+/* PREMIUM WORKSPACE */
+.work-banner{
+ display:flex;align-items:center;gap:14px;
+ padding:19px;margin:15px 0 20px;border-radius:21px;
+ background:linear-gradient(120deg,#8050ed,#5125bd);
+ color:#fff;box-shadow:0 12px 27px rgba(91,45,195,.17);
+}
+.work-banner-icon{
+ width:48px;height:48px;min-width:48px;
+ display:flex;align-items:center;justify-content:center;
+ border-radius:15px;background:rgba(255,255,255,.17);font-size:24px;
+}
+.work-banner strong{font-size:14px}
+.work-banner p{margin:6px 0 0;font-size:11px;line-height:1.6;color:#eee5ff}
+.create-work-card{margin-top:18px}
+
 </style>
 </head>
 <body>
@@ -137,98 +469,188 @@ header{height:75px;background:white;display:flex;align-items:center;justify-cont
 <main class="container">
 
 <section id="home" class="page active">
- <div class="welcome">
+ <div class="home-hero">
+  <div class="hero-topline">EAR NOVA WORKSPACE</div>
   <h2>Hello, <span id="firstName">Member</span> 👋</h2>
-  <div class="muted">Welcome to your Earnova workspace.</div>
+  <p>Your next opportunity starts here.</p>
+  <div class="hero-bottom">
+   <span class="hero-dot"></span>
+   <span>Your personal earning workspace</span>
+  </div>
+  <div class="hero-orb"></div>
  </div>
 
  <div class="quick">
-  <div class="quickcard" onclick="go('tasks')">
-   <strong>My Active Works</strong>
-   <small>Started or accepted</small>
-   <div class="number">0/3</div>
+  <div class="quickcard" onclick="go('work')">
+   <div class="quick-symbol">✦</div>
+   <strong>Explore Work</strong>
+   <small>Discover available opportunities</small>
+   <span class="quick-link">Explore now →</span>
   </div>
   <div class="quickcard" onclick="go('history')">
-   <strong>My Submissions</strong>
-   <small>View submitted works →</small>
+   <div class="quick-symbol">▤</div>
+   <strong>Work History</strong>
+   <small>Review your submissions</small>
+   <span class="quick-link">View history →</span>
   </div>
  </div>
 
  <div class="skill">
   <div class="skilltitle"><div class="skillicon">◆</div> Work Skill Assessment</div>
+  <p class="muted">Skill assessment will be available when the assessment system launches.</p>
   <div class="levels">
-   <div class="level unlocked"><div class="medal">★</div><b>Level 1</b><small>✓ Unlocked</small></div>
-   <div class="level"><div class="medal">★</div><b>Level 2</b><small>🔒 Locked</small></div>
-   <div class="level"><div class="medal">★</div><b>Level 3</b><small>🔒 Locked</small></div>
+   <div class="level"><div class="medal">★</div><b>Level 1</b><small>Coming soon</small></div>
+   <div class="level"><div class="medal">★</div><b>Level 2</b><small>Coming soon</small></div>
+   <div class="level"><div class="medal">★</div><b>Level 3</b><small>Coming soon</small></div>
   </div>
  </div>
 
  <div class="sectiontitle">
   <div class="sectionicon">▣</div>
-  <div><h3>Choose Your Work Category</h3><p>Choose a category to start earning.</p></div>
+  <div><h3>Explore Work Categories</h3><p>Browse different types of opportunities on Earnova.</p></div>
  </div>
 
  <div class="category" onclick="go('tasks')">
   <div class="catlogo">⚡</div>
-  <div class="catinfo"><strong>Instant Work</strong><p>Quick activities and tasks</p></div>
+  <div class="catinfo"><strong>Instant Work</strong><p>Explore quick tasks and activities</p></div>
   <button class="arrow">›</button>
  </div>
  <div class="category" onclick="go('tasks')">
   <div class="catlogo">📺</div>
-  <div class="catinfo"><strong>Ad Watching</strong><p>Watch ads and earn rewards</p></div>
+  <div class="catinfo"><strong>Ad Watching</strong><p>Advertisement opportunities — coming soon</p></div>
   <button class="arrow">›</button>
  </div>
  <div class="category" onclick="go('tasks')">
   <div class="catlogo">f</div>
-  <div class="catinfo"><strong>Facebook Work</strong><p>Social media tasks</p></div>
+  <div class="catinfo"><strong>Facebook Work</strong><p>Explore Facebook-related activities</p></div>
   <button class="arrow">›</button>
  </div>
  <div class="category" onclick="go('tasks')">
   <div class="catlogo">◎</div>
-  <div class="catinfo"><strong>Instagram Work</strong><p>Social media activities</p></div>
+  <div class="catinfo"><strong>Instagram Work</strong><p>Explore Instagram-related activities</p></div>
   <button class="arrow">›</button>
  </div>
  <div class="category" onclick="go('tasks')">
   <div class="catlogo">▶</div>
-  <div class="catinfo"><strong>YouTube Work</strong><p>Video and channel tasks</p></div>
+  <div class="catinfo"><strong>YouTube Work</strong><p>Explore video-related activities</p></div>
   <button class="arrow">›</button>
  </div>
  <div class="category" onclick="go('tasks')">
   <div class="catlogo">🌐</div>
-  <div class="catinfo"><strong>Website Visit</strong><p>Visit and explore websites</p></div>
+  <div class="catinfo"><strong>Website Visit</strong><p>Discover website-related opportunities</p></div>
   <button class="arrow">›</button>
  </div>
 </section>
 
 <section id="work" class="page">
- <h2>📋 My Work</h2><p class="muted">Explore your available earning opportunities.</p>
- <div class="panel"><h3>Available Tasks</h3><div class="notice">No tasks have been published yet. Tasks will appear here when the task system is connected.</div></div>
+ <div class="page-heading">
+  <span class="eyebrow">EARNOVA OPPORTUNITIES</span>
+  <h2>Explore Work 📋</h2>
+  <p class="muted">Discover available activities and opportunities.</p>
+ </div>
+ <div class="work-banner">
+  <div class="work-banner-icon">✦</div>
+  <div><strong>Your next opportunity starts here</strong><p>Explore the workspace while new opportunities are being prepared.</p></div>
+ </div>
+ <div class="empty-state">
+  <div class="empty-icon">▤</div>
+  <h3>No Published Tasks Yet</h3>
+  <p>Available tasks will appear here when the task publishing system is ready.</p>
+  <span class="coming-label">TASKS COMING SOON</span>
+ </div>
 </section>
 
 <section id="create" class="page">
- <h2>＋ Create Work</h2><p class="muted">Submit your work when tasks are available.</p>
- <div class="panel"><div class="notice">Work submission is not enabled yet.</div></div>
+ <div class="page-heading">
+  <span class="eyebrow">WORK SUBMISSION</span>
+  <h2>Create Work ＋</h2>
+  <p class="muted">Submit completed tasks through Earnova.</p>
+ </div>
+ <div class="service-hero create-work-card">
+  <div class="service-icon">✎</div>
+  <h3>Work Submission</h3>
+  <span class="coming-label">COMING SOON</span>
+  <p>The task submission system is not enabled yet. Submission forms will appear here after launch.</p>
+ </div>
+ <div class="notice">Please do not submit task evidence outside the official platform.</div>
 </section>
 
 <section id="wallet" class="page">
- <h2>💳 My Wallet</h2>
- <div class="panel"><p class="muted">Available Balance</p><h1 id="balance">$0.00</h1><div class="notice">Your current balance is read from your account.</div></div>
- <div class="category" onclick="go('deposit')"><div class="catlogo">＋</div><div class="catinfo"><strong>Deposit</strong><p>Add funds</p></div><button class="arrow">›</button></div>
- <div class="category" onclick="go('withdraw')"><div class="catlogo">↗</div><div class="catinfo"><strong>Withdraw</strong><p>Request payout</p></div><button class="arrow">›</button></div>
- <div class="category" onclick="go('history')"><div class="catlogo">▤</div><div class="catinfo"><strong>Transactions</strong><p>View account history</p></div><button class="arrow">›</button></div>
+ <div class="page-heading">
+  <span class="eyebrow">YOUR FINANCES</span>
+  <h2>My Wallet 💳</h2>
+  <p class="muted">Manage and review your account balance.</p>
+ </div>
+
+ <div class="wallet-hero">
+  <div class="wallet-label">AVAILABLE BALANCE</div>
+  <h1 id="balance">$0.00</h1>
+  <div class="wallet-caption">Your current account balance · USD</div>
+  <div class="wallet-decoration"></div>
+ </div>
+
+ <div class="wallet-section-title">Wallet Services</div>
+ <div class="category" onclick="go('deposit')">
+  <div class="catlogo">＋</div>
+  <div class="catinfo"><strong>Deposit</strong><p>Deposit service coming soon</p></div>
+  <button class="arrow">›</button>
+ </div>
+ <div class="category" onclick="go('withdraw')">
+  <div class="catlogo">↗</div>
+  <div class="catinfo"><strong>Withdraw</strong><p>Payout service coming soon</p></div>
+  <button class="arrow">›</button>
+ </div>
+ <div class="category" onclick="go('history')">
+  <div class="catlogo">▤</div>
+  <div class="catinfo"><strong>Transactions</strong><p>View account history</p></div>
+  <button class="arrow">›</button>
+ </div>
+ <div class="notice wallet-notice">Deposit and withdrawal services are not enabled yet. Never send money outside the official platform.</div>
 </section>
 
 <section id="profile" class="page">
- <h2>👤 My Profile</h2>
- <div class="panel"><h3>Account Details</h3><p id="profileEmail" class="muted"></p><p id="profileId" class="muted"></p><p id="profileStatus" class="muted"></p></div>
+ <div class="page-heading">
+  <span class="eyebrow">ACCOUNT SETTINGS</span>
+  <h2>My Profile 👤</h2>
+  <p class="muted">Your personal account information.</p>
+ </div>
+
+ <div class="profile-card">
+  <div class="profile-avatar">👤</div>
+  <div>
+   <strong>Earnova Member</strong>
+   <p class="muted">Account information</p>
+  </div>
+ </div>
+
+ <div class="panel profile-details">
+  <h3>Account Details</h3>
+  <div class="profile-info-row"><span>✉️ Email Address</span><p id="profileEmail" class="muted"></p></div>
+  <div class="profile-info-row"><span>🆔 Public User ID</span><p id="profileId" class="muted"></p></div>
+  <div class="profile-info-row"><span>● Account Status</span><p id="profileStatus" class="muted"></p></div>
+ </div>
+
  <button id="adminEntry" class="admin-entry hidden" onclick="openAdmin()">⚙️ Admin Panel</button>
  <button class="logout" onclick="logout()">Logout</button>
 </section>
 
 <section id="adminPanel" class="page">
- <h2>⚙️ Admin Panel</h2>
- <div class="panel">
-  <h3>Activation Settings</h3>
+ <div class="page-heading">
+  <span class="eyebrow">EARNOVA CONTROL CENTER</span>
+  <h2>Admin Panel ⚙️</h2>
+  <p class="muted">Manage account activation and payment verification.</p>
+ </div>
+
+ <div class="admin-welcome">
+  <div class="admin-welcome-icon">⚙</div>
+  <div><strong>Administration</strong><p>Platform management workspace</p></div>
+ </div>
+
+ <div class="panel admin-panel-card">
+  <div class="admin-card-heading">
+   <div class="admin-card-icon">💳</div>
+   <div><h3>Activation Settings</h3><p>Configure the activation payment details.</p></div>
+  </div>
   <label>Activation Fee (BDT)</label>
   <input id="adminFee" type="number" min="1" max="100000">
   <label>bKash Number</label>
@@ -238,8 +660,12 @@ header{height:75px;background:white;display:flex;align-items:center;justify-cont
   <button class="primary" onclick="saveActivationSettings()">Save Settings</button>
   <div id="adminSettingsMessage" class="msg"></div>
  </div>
- <div class="panel">
-  <h3>Pending Activation Requests</h3>
+
+ <div class="panel admin-panel-card">
+  <div class="admin-card-heading">
+   <div class="admin-card-icon">📋</div>
+   <div><h3>Pending Activation Requests</h3><p>Review submitted payment details.</p></div>
+  </div>
   <button class="admin-entry" onclick="loadActivationRequests()">↻ Refresh Requests</button>
   <div id="activationRequests" class="muted">Loading...</div>
  </div>
@@ -247,22 +673,92 @@ header{height:75px;background:white;display:flex;align-items:center;justify-cont
 </section>
 
 <section id="tasks" class="page">
- <h2>📋 Work Categories</h2><div class="panel"><div class="notice">No published tasks yet. Real task listings and reward verification will be connected through the backend.</div></div>
+ <div class="page-heading">
+  <span class="eyebrow">OPPORTUNITIES</span>
+  <h2>Work Categories 📋</h2>
+  <p class="muted">Explore available work opportunities.</p>
+ </div>
+ <div class="empty-state">
+  <div class="empty-icon">✦</div>
+  <h3>No Tasks Available Yet</h3>
+  <p>New opportunities will appear here after the task system launches.</p>
+  <span class="coming-label">TASKS COMING SOON</span>
+ </div>
 </section>
+
 <section id="history" class="page">
- <h2>📜 My Submissions & History</h2><div class="panel"><div class="notice">Transaction and submission history are not connected yet.</div></div>
+ <div class="page-heading">
+  <span class="eyebrow">YOUR ACTIVITY</span>
+  <h2>Activity History 📜</h2>
+  <p class="muted">Review your submissions and account transactions.</p>
+ </div>
+ <div class="history-option">
+  <div class="empty-icon small">▤</div>
+  <div><strong>Work Submissions</strong><p>Submitted work records will appear here.</p></div>
+ </div>
+ <div class="history-option">
+  <div class="empty-icon small">↔</div>
+  <div><strong>Wallet Transactions</strong><p>Account transaction records will appear here.</p></div>
+ </div>
+ <div class="notice">History services are not fully connected yet.</div>
 </section>
+
 <section id="deposit" class="page">
- <h2>💰 Deposit</h2><div class="panel"><div class="notice">Deposits are not enabled yet. Do not send money until payment verification is implemented.</div></div>
+ <div class="page-heading">
+  <span class="eyebrow">WALLET SERVICES</span>
+  <h2>Deposit 💰</h2>
+  <p class="muted">Add funds to your account securely.</p>
+ </div>
+ <div class="service-hero">
+  <div class="service-icon">＋</div>
+  <h3>Deposit Service</h3>
+  <span class="coming-label">COMING SOON</span>
+  <p>Deposit requests and payment verification are not available yet.</p>
+ </div>
+ <div class="notice">Security notice: Do not send money to any personal number or account claiming to represent Earnova. Official payment instructions will appear here when the service is ready.</div>
 </section>
+
 <section id="withdraw" class="page">
- <h2>💸 Withdraw</h2><div class="panel"><div class="notice">Withdrawals are not enabled yet. Secure payout processing is still under development.</div></div>
+ <div class="page-heading">
+  <span class="eyebrow">WALLET SERVICES</span>
+  <h2>Withdraw 💸</h2>
+  <p class="muted">Payout information and withdrawal requests.</p>
+ </div>
+ <div class="service-hero">
+  <div class="service-icon">↗</div>
+  <h3>Withdrawal Service</h3>
+  <span class="coming-label">COMING SOON</span>
+  <p>Secure payout processing is still under development.</p>
+ </div>
+ <div class="notice">Withdrawals are not enabled. No payout request or payment guarantee is currently available.</div>
 </section>
+
 <section id="support" class="page">
- <h2>💬 Live Support</h2><div class="panel"><div class="notice">Support chat will be connected after the support system is built.</div></div>
+ <div class="page-heading">
+  <span class="eyebrow">WE ARE HERE TO HELP</span>
+  <h2>Support Center 💬</h2>
+  <p class="muted">Information and assistance for Earnova members.</p>
+ </div>
+ <div class="service-hero">
+  <div class="service-icon">✉</div>
+  <h3>Member Support</h3>
+  <span class="coming-label">COMING SOON</span>
+  <p>Our support system is being prepared. Live chat is not available yet.</p>
+ </div>
 </section>
+
 <section id="referral" class="page">
- <h2>👥 Referral</h2><div class="panel"><div class="notice">Referral tracking is not connected yet.</div></div>
+ <div class="page-heading">
+  <span class="eyebrow">GROW WITH EARNOVA</span>
+  <h2>Referral Program 👥</h2>
+  <p class="muted">Invite and connect with other members.</p>
+ </div>
+ <div class="service-hero">
+  <div class="service-icon">♧</div>
+  <h3>Invite Friends</h3>
+  <span class="coming-label">COMING SOON</span>
+  <p>Referral links, tracking and reward details will be available after the referral system launches.</p>
+ </div>
 </section>
 </main>
 
@@ -309,20 +805,19 @@ async function loadDashboard(){
   const data=await request('/api/auth/me',null,token);
   const u=data.user;
   auth.classList.add('hidden');
-  if(u.activation_status!=='active'){
-   app.classList.add('hidden');
-   activationApp.classList.remove('hidden');
-   await loadActivationSettings();
-   return;
-  }
-  activationApp.classList.add('hidden');
+  const isActive = u.activation_status === 'active';
   app.classList.remove('hidden');
+  activationApp.classList.toggle('hidden', isActive);
+  if(!isActive){
+   try{await loadActivationSettings();}
+   catch(settingsError){activationMessage.textContent='Activation details are temporarily unavailable.';}
+  }
   const name=u.email.split('@')[0];
   firstName.textContent=name;avatar.textContent=name[0].toUpperCase();
   balance.textContent='$'+Number(u.balance).toFixed(2);
   profileEmail.textContent='Email: '+u.email;
   profileId.textContent='User ID: '+(u.user_code||'—');
-  profileStatus.textContent='Status: Active';
+  profileStatus.textContent='Status: '+(isActive?'Active':'Pending Activation');
   try{
    await request('/api/admin/me',null,token);
    adminEntry.classList.remove('hidden');
