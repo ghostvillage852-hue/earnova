@@ -120,6 +120,25 @@ def ensure_schema():
                 ON wallet_transactions(user_id, created_at DESC)
             """)
 
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS admin_audit_logs (
+                    id BIGSERIAL PRIMARY KEY,
+                    admin_user_id BIGINT NOT NULL REFERENCES users(id),
+                    target_user_id BIGINT NOT NULL REFERENCES users(id),
+                    action VARCHAR(10) NOT NULL CHECK (action IN ('credit', 'debit')),
+                    amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
+                    reason TEXT NOT NULL,
+                    reference VARCHAR(120) UNIQUE NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS admin_audit_target_idx
+                ON admin_audit_logs(target_user_id, created_at DESC)
+            """)
+
         schema_ready = True
 
 
@@ -437,7 +456,7 @@ def admin_bootstrap():
             UPDATE users
             SET role = 'admin'
             WHERE email = %s AND role = 'user'
-            RETURNING id, email, role
+            RETURNING id, email, role, user_code
         """, (email,)).fetchone()
 
         if not row:
@@ -446,7 +465,7 @@ def admin_bootstrap():
     return jsonify({
         "ok": True,
         "message": "Admin account created",
-        "user": {"id": row[0], "email": row[1], "role": row[2]}
+        "user": {"user_code": row[3], "email": row[1], "role": row[2]}
     })
 
 
@@ -464,11 +483,184 @@ def admin_me():
     return jsonify({
         "ok": True,
         "user": {
-            "id": user["id"],
+            "user_code": user["user_code"],
             "email": user["email"],
             "role": user["role"]
         }
     })
+
+
+@app.get("/api/admin/users/<user_code>")
+def admin_find_user(user_code):
+    admin = authenticated_user()
+    if not admin:
+        return error("Authentication required", 401)
+    if admin.get("role") != "admin":
+        return error("Admin access required", 403)
+
+    if not re.fullmatch(r"[0-9]{6}", user_code):
+        return error("Enter a valid six-digit User ID")
+
+    with get_db() as conn:
+        row = conn.execute("""
+            SELECT user_code, email, balance_cents, status, created_at
+            FROM users
+            WHERE user_code = %s
+        """, (user_code,)).fetchone()
+
+    if not row:
+        return error("User not found", 404)
+
+    return jsonify({
+        "ok": True,
+        "user": {
+            "user_code": row[0],
+            "email": row[1],
+            "balance": f"{row[2] / 100:.2f}",
+            "status": row[3],
+            "created_at": row[4].isoformat()
+        }
+    })
+
+
+@app.post("/api/admin/users/<user_code>/balance")
+def admin_adjust_balance(user_code):
+    admin = authenticated_user()
+    if not admin:
+        return error("Authentication required", 401)
+    if admin.get("role") != "admin":
+        return error("Admin access required", 403)
+
+    if not re.fullmatch(r"[0-9]{6}", user_code):
+        return error("Enter a valid six-digit User ID")
+
+    data = request.get_json(silent=True) or {}
+    action = data.get("action")
+    amount_cents = data.get("amount_cents")
+    reason = data.get("reason")
+    idempotency_key = data.get("idempotency_key")
+
+    if (not isinstance(idempotency_key, str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", idempotency_key)):
+        return error("A valid idempotency_key is required")
+
+    if action not in ("credit", "debit"):
+        return error("Action must be credit or debit")
+
+    if (type(amount_cents) is not int
+            or amount_cents < 1
+            or amount_cents > 100000000):
+        return error("Invalid amount in cents")
+
+    if not isinstance(reason, str) or not 5 <= len(reason.strip()) <= 300:
+        return error("Reason must be 5 to 300 characters")
+
+    reference = "ADM-" + idempotency_key
+
+    try:
+        with get_db() as conn:
+            target = conn.execute("""
+                SELECT id, balance_cents
+                FROM users
+                WHERE user_code = %s AND status = 'active'
+                FOR UPDATE
+            """, (user_code,)).fetchone()
+
+            if not target:
+                return error("Active user not found", 404)
+
+            target_id, old_balance = target
+
+            if action == "debit" and old_balance < amount_cents:
+                return error("Insufficient user balance", 400)
+
+            if action == "credit":
+                new_balance = old_balance + amount_cents
+            else:
+                new_balance = old_balance - amount_cents
+
+            if new_balance > 9223372036854775807:
+                return error("Balance limit exceeded", 400)
+
+            conn.execute("""
+                UPDATE users
+                SET balance_cents = %s
+                WHERE id = %s
+            """, (new_balance, target_id))
+
+            conn.execute("""
+                INSERT INTO wallet_transactions
+                (user_id, entry_type, category, amount_cents,
+                 reference, description)
+                VALUES (%s, %s, 'admin_adjustment', %s, %s, %s)
+            """, (
+                target_id, action, amount_cents, reference, reason.strip()
+            ))
+
+            conn.execute("""
+                INSERT INTO admin_audit_logs
+                (admin_user_id, target_user_id, action,
+                 amount_cents, reason, reference)
+                VALUES (%s, %s, %s, %s, %s, %s)
+            """, (
+                admin["id"], target_id, action,
+                amount_cents, reason.strip(), reference
+            ))
+
+        return jsonify({
+            "ok": True,
+            "message": "Balance updated",
+            "user_code": user_code,
+            "previous_balance": f"{old_balance / 100:.2f}",
+            "new_balance": f"{new_balance / 100:.2f}",
+            "reference": reference
+        })
+
+    except psycopg.errors.UniqueViolation:
+        return error("This adjustment request was already processed", 409)
+    except Exception:
+        app.logger.exception("Admin balance adjustment failed")
+        return error("Balance adjustment failed", 500)
+
+
+@app.get("/api/admin/audit-logs")
+def admin_audit_logs():
+    admin = authenticated_user()
+    if not admin:
+        return error("Authentication required", 401)
+    if admin.get("role") != "admin":
+        return error("Admin access required", 403)
+
+    try:
+        limit = max(1, min(int(request.args.get("limit", 50)), 100))
+    except (TypeError, ValueError):
+        limit = 50
+
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT a.action, a.amount_cents, a.reason, a.reference,
+                   a.created_at, u.user_code, u.email, ad.email
+            FROM admin_audit_logs a
+            JOIN users u ON u.id = a.target_user_id
+            JOIN users ad ON ad.id = a.admin_user_id
+            ORDER BY a.created_at DESC, a.id DESC
+            LIMIT %s
+        """, (limit,)).fetchall()
+
+    return jsonify({
+        "ok": True,
+        "logs": [{
+            "action": r[0],
+            "amount": f"{r[1] / 100:.2f}",
+            "reason": r[2],
+            "reference": r[3],
+            "created_at": r[4].isoformat(),
+            "user_code": r[5],
+            "user_email": r[6],
+            "admin_email": r[7]
+        } for r in rows]
+    })
+
 
 @app.post("/api/auth/logout")
 def logout():
