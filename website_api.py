@@ -58,6 +58,59 @@ def ensure_schema():
                 ADD COLUMN IF NOT EXISTS user_code VARCHAR(6)
             """)
 
+            conn.execute("""
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS activation_status VARCHAR(20)
+                NOT NULL DEFAULT 'active'
+                CHECK (activation_status IN ('pending', 'active'))
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS platform_settings (
+                    setting_key VARCHAR(60) PRIMARY KEY,
+                    setting_value TEXT NOT NULL,
+                    updated_by BIGINT REFERENCES users(id),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """)
+
+            conn.execute("""
+                INSERT INTO platform_settings (setting_key, setting_value)
+                VALUES ('activation_fee_bdt', '30'),
+                       ('bkash_number', ''),
+                       ('nagad_number', '')
+                ON CONFLICT (setting_key) DO NOTHING
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS activation_payments (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL REFERENCES users(id),
+                    payment_method VARCHAR(10) NOT NULL
+                        CHECK (payment_method IN ('bkash', 'nagad')),
+                    sender_number VARCHAR(20) NOT NULL,
+                    transaction_id VARCHAR(100) NOT NULL UNIQUE,
+                    amount_bdt INTEGER NOT NULL CHECK (amount_bdt > 0),
+                    status VARCHAR(20) NOT NULL DEFAULT 'pending'
+                        CHECK (status IN ('pending', 'approved', 'rejected')),
+                    reviewed_by BIGINT REFERENCES users(id),
+                    reviewed_at TIMESTAMPTZ,
+                    review_note TEXT,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """)
+
+            conn.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS one_pending_activation_per_user
+                ON activation_payments(user_id)
+                WHERE status = 'pending'
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS activation_payments_status_idx
+                ON activation_payments(status, created_at DESC)
+            """)
+
             missing_users = conn.execute(
                 "SELECT id FROM users WHERE user_code IS NULL ORDER BY id"
             ).fetchall()
@@ -137,6 +190,20 @@ def ensure_schema():
             conn.execute("""
                 CREATE INDEX IF NOT EXISTS admin_audit_target_idx
                 ON admin_audit_logs(target_user_id, created_at DESC)
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS activation_audit_logs (
+                    id BIGSERIAL PRIMARY KEY,
+                    admin_user_id BIGINT NOT NULL REFERENCES users(id),
+                    target_user_id BIGINT NOT NULL REFERENCES users(id),
+                    activation_payment_id BIGINT NOT NULL UNIQUE
+                        REFERENCES activation_payments(id),
+                    action VARCHAR(10) NOT NULL
+                        CHECK (action IN ('approved', 'rejected')),
+                    review_note TEXT,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
             """)
 
         schema_ready = True
@@ -227,7 +294,8 @@ def authenticated_user():
 
     with get_db() as conn:
         row = conn.execute("""
-            SELECT u.id, u.email, u.balance_cents, u.status, u.role, u.user_code
+            SELECT u.id, u.email, u.balance_cents, u.status, u.role,
+                   u.user_code, u.activation_status
             FROM user_sessions s
             JOIN users u ON u.id = s.user_id
             WHERE s.token_hash = %s
@@ -242,7 +310,8 @@ def authenticated_user():
         "email": row[1],
         "balance_cents": row[2],
         "role": row[4],
-        "user_code": row[5]
+        "user_code": row[5],
+        "activation_status": row[6]
     }
 
 
@@ -300,8 +369,8 @@ def register():
             while True:
                 code = str(100000 + secrets.randbelow(900000))
                 row = conn.execute(
-                    "INSERT INTO users (email, password_hash, user_code) "
-                    "VALUES (%s, %s, %s) "
+                    "INSERT INTO users (email, password_hash, user_code, activation_status) "
+                    "VALUES (%s, %s, %s, 'pending') "
                     "ON CONFLICT (user_code) DO NOTHING "
                     "RETURNING id, email, user_code",
                     (email, password_hash, code)
@@ -386,10 +455,108 @@ def me():
         "user": {
             "user_code": user["user_code"],
             "email": user["email"],
-            "balance": f'{user["balance_cents"] / 100:.2f}'
+            "balance": f'{user["balance_cents"] / 100:.2f}',
+            "activation_status": user["activation_status"]
         }
     })
 
+
+
+@app.get("/api/activation/settings")
+def activation_settings():
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT setting_key, setting_value
+            FROM platform_settings
+            WHERE setting_key IN (
+                'activation_fee_bdt', 'bkash_number', 'nagad_number'
+            )
+        """).fetchall()
+
+    settings = {key: value for key, value in rows}
+
+    return jsonify({
+        "ok": True,
+        "activation": {
+            "fee_bdt": int(settings.get("activation_fee_bdt", "30")),
+            "bkash_number": settings.get("bkash_number", ""),
+            "nagad_number": settings.get("nagad_number", "")
+        }
+    })
+
+
+@app.post("/api/activation/submit")
+def submit_activation_payment():
+    user = authenticated_user()
+    if not user:
+        return error("Authentication required", 401)
+
+    if user["activation_status"] == "active":
+        return error("Account is already activated", 409)
+
+    data = request.get_json(silent=True) or {}
+    method = str(data.get("payment_method", "")).strip().lower()
+    sender = re.sub(r"[^0-9]", "", str(data.get("sender_number", "")))
+    txid = str(data.get("transaction_id", "")).strip().upper()
+
+    if method not in {"bkash", "nagad"}:
+        return error("Select bKash or Nagad")
+
+    if not re.fullmatch(r"01[3-9][0-9]{8}", sender):
+        return error("Enter a valid Bangladeshi mobile number")
+
+    if not re.fullmatch(r"[A-Z0-9_-]{6,100}", txid):
+        return error("Transaction ID must be 6-100 valid characters")
+
+    try:
+        with get_db() as conn:
+            setting = conn.execute("""
+                SELECT setting_value
+                FROM platform_settings
+                WHERE setting_key = 'activation_fee_bdt'
+            """).fetchone()
+
+            fee = int(setting[0]) if setting else 30
+            if fee < 1 or fee > 100000:
+                return error("Activation fee is not configured correctly", 503)
+
+            receiver_key = "bkash_number" if method == "bkash" else "nagad_number"
+            receiver = conn.execute("""
+                SELECT setting_value FROM platform_settings
+                WHERE setting_key = %s
+            """, (receiver_key,)).fetchone()
+
+            if not receiver or not receiver[0]:
+                return error("This payment method is not configured yet", 503)
+
+            row = conn.execute("""
+                INSERT INTO activation_payments (
+                    user_id, payment_method, sender_number,
+                    transaction_id, amount_bdt
+                )
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id, status, amount_bdt, created_at
+            """, (user["id"], method, sender, txid, fee)).fetchone()
+
+        return jsonify({
+            "ok": True,
+            "message": "Payment request submitted for admin verification",
+            "payment": {
+                "request_id": row[0],
+                "status": row[1],
+                "amount_bdt": row[2],
+                "created_at": row[3].isoformat()
+            }
+        }), 201
+
+    except psycopg.errors.UniqueViolation:
+        return error(
+            "This transaction ID was already submitted or you already have a pending request",
+            409
+        )
+    except Exception:
+        app.logger.exception("Activation payment submission failed")
+        return error("Could not submit payment request", 500)
 
 
 @app.get("/api/wallet/history")
@@ -488,6 +655,191 @@ def admin_me():
             "role": user["role"]
         }
     })
+
+
+def require_admin():
+    user = authenticated_user()
+    if not user:
+        return None, error("Authentication required", 401)
+    if user.get("role") != "admin":
+        return None, error("Admin access required", 403)
+    return user, None
+
+
+@app.get("/api/admin/activation/settings")
+def admin_activation_settings():
+    admin, failure = require_admin()
+    if failure:
+        return failure
+
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT setting_key, setting_value
+            FROM platform_settings
+            WHERE setting_key IN (
+                'activation_fee_bdt', 'bkash_number', 'nagad_number'
+            )
+        """).fetchall()
+
+    settings = {key: value for key, value in rows}
+    return jsonify({
+        "ok": True,
+        "activation": {
+            "fee_bdt": int(settings.get("activation_fee_bdt", "30")),
+            "bkash_number": settings.get("bkash_number", ""),
+            "nagad_number": settings.get("nagad_number", "")
+        }
+    })
+
+
+@app.put("/api/admin/activation/settings")
+def update_admin_activation_settings():
+    admin, failure = require_admin()
+    if failure:
+        return failure
+
+    data = request.get_json(silent=True) or {}
+    fee = data.get("fee_bdt")
+    bkash = str(data.get("bkash_number", "")).strip()
+    nagad = str(data.get("nagad_number", "")).strip()
+
+    if isinstance(fee, bool) or not isinstance(fee, int) or not 1 <= fee <= 100000:
+        return error("Activation fee must be between 1 and 100000 BDT")
+
+    for label, number in (("bKash", bkash), ("Nagad", nagad)):
+        if number and not re.fullmatch(r"01[3-9][0-9]{8}", number):
+            return error(f"Enter a valid {label} number")
+
+    with get_db() as conn:
+        for key, value in (
+            ("activation_fee_bdt", str(fee)),
+            ("bkash_number", bkash),
+            ("nagad_number", nagad)
+        ):
+            conn.execute("""
+                INSERT INTO platform_settings (
+                    setting_key, setting_value, updated_by, updated_at
+                )
+                VALUES (%s, %s, %s, NOW())
+                ON CONFLICT (setting_key) DO UPDATE SET
+                    setting_value = EXCLUDED.setting_value,
+                    updated_by = EXCLUDED.updated_by,
+                    updated_at = NOW()
+            """, (key, value, admin["id"]))
+
+    return jsonify({"ok": True, "message": "Activation settings saved"})
+
+
+@app.get("/api/admin/activation/requests")
+def admin_activation_requests():
+    admin, failure = require_admin()
+    if failure:
+        return failure
+
+    status = request.args.get("status", "pending").strip().lower()
+    if status not in {"pending", "approved", "rejected"}:
+        return error("Invalid request status")
+
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT p.id, u.user_code, u.email, p.payment_method,
+                   p.sender_number, p.transaction_id, p.amount_bdt,
+                   p.status, p.created_at, p.review_note
+            FROM activation_payments p
+            JOIN users u ON u.id = p.user_id
+            WHERE p.status = %s
+            ORDER BY p.created_at ASC
+            LIMIT 100
+        """, (status,)).fetchall()
+
+    requests_list = [{
+        "request_id": row[0],
+        "user_code": row[1],
+        "email": row[2],
+        "payment_method": row[3],
+        "sender_number": row[4],
+        "transaction_id": row[5],
+        "amount_bdt": row[6],
+        "status": row[7],
+        "created_at": row[8].isoformat(),
+        "review_note": row[9]
+    } for row in rows]
+
+    return jsonify({"ok": True, "requests": requests_list})
+
+
+@app.post("/api/admin/activation/requests/<int:request_id>/review")
+def admin_review_activation(request_id):
+    admin, failure = require_admin()
+    if failure:
+        return failure
+
+    if request_id < 1:
+        return error("Invalid request ID")
+
+    data = request.get_json(silent=True) or {}
+    decision = str(data.get("decision", "")).strip().lower()
+    note = str(data.get("note", "")).strip()
+
+    if decision not in {"approve", "reject"}:
+        return error("Decision must be approve or reject")
+
+    if len(note) > 500:
+        return error("Review note must be 500 characters or less")
+
+    new_status = "approved" if decision == "approve" else "rejected"
+
+    try:
+        with get_db() as conn:
+            payment = conn.execute("""
+                SELECT id, user_id, status
+                FROM activation_payments
+                WHERE id = %s
+                FOR UPDATE
+            """, (request_id,)).fetchone()
+
+            if not payment:
+                return error("Payment request not found", 404)
+
+            if payment[2] != "pending":
+                return error("This payment request has already been reviewed", 409)
+
+            conn.execute("""
+                UPDATE activation_payments
+                SET status = %s,
+                    reviewed_by = %s,
+                    reviewed_at = NOW(),
+                    review_note = %s
+                WHERE id = %s
+            """, (new_status, admin["id"], note or None, request_id))
+
+            if decision == "approve":
+                conn.execute("""
+                    UPDATE users
+                    SET activation_status = 'active'
+                    WHERE id = %s
+                """, (payment[1],))
+
+            conn.execute("""
+                INSERT INTO activation_audit_logs
+                (admin_user_id, target_user_id, activation_payment_id,
+                 action, review_note)
+                VALUES (%s, %s, %s, %s, %s)
+            """, (
+                admin["id"], payment[1], request_id,
+                new_status, note or None
+            ))
+
+        return jsonify({
+            "ok": True,
+            "message": "Payment request " + new_status,
+            "request_id": request_id,
+            "status": new_status
+        })
+
+    except Exception:
+        app.logger.exception("Activation review failed")
+        return error("Could not review payment request", 500)
 
 
 @app.get("/api/admin/users/<user_code>")

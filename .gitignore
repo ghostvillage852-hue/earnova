@@ -5,3 +5,8 @@ __pycache__/
 *.pyc
 *.backup
 = Path("website_api.py").read_text()
+
+# Local verification and backup files
+earnova-check.js
+*.activation-backup
+*.audit-backup

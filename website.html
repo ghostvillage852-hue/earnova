@@ -62,6 +62,17 @@ header{height:75px;background:white;display:flex;align-items:center;justify-cont
 .bottom button.active .ico{background:#e4fff5;border-radius:12px;padding:4px 12px}
 .logout{background:#fff0f0;color:#d44;border:0;padding:11px;border-radius:10px}
 @media(min-width:700px){.container{padding-top:25px}.quickcard{min-height:125px}}
+.activation-wrap{max-width:480px;margin:35px auto;padding:18px}
+.activation-card{background:white;border-radius:24px;padding:24px;box-shadow:0 5px 25px #0000000c}
+.activation-card h2{margin-top:0}
+.pay-method{background:#f6f2ff;padding:14px;border-radius:12px;margin:10px 0}
+.activation-card input,.activation-card select{width:100%;padding:13px;margin:8px 0;border:1px solid #ddd;border-radius:10px}
+.admin-entry{background:#f2edff;color:#7137e9;border:0;padding:12px;border-radius:10px;margin:10px 0;width:100%}
+.request-row{background:#f8f7fc;padding:14px;border-radius:12px;margin:10px 0;overflow-wrap:anywhere}
+.admin-actions{display:flex;gap:10px;margin-top:10px}
+.admin-actions button{flex:1;padding:10px;border:0;border-radius:9px}
+.approve{background:#dff8eb;color:#08794b}
+.reject{background:#ffe8e8;color:#bd3030}
 </style>
 </head>
 <body>
@@ -89,6 +100,36 @@ header{height:75px;background:white;display:flex;align-items:center;justify-cont
    <button class="primary" id="submitBtn">Login</button>
   </form>
   <div id="message" class="msg"></div>
+ </div>
+</main>
+
+<main id="activationApp" class="activation-wrap hidden">
+ <div class="activation-card">
+  <div class="brand">EARNO<span>VA</span></div>
+  <h2>🔐 Activate Your Account</h2>
+  <p class="muted">Complete the payment below. Your account will be activated after manual verification by our admin.</p>
+  <div class="notice">Activation Fee: <strong id="activationFee">৳30</strong></div>
+  <div class="pay-method">
+   <strong>bKash</strong>
+   <p id="bkashDisplay">Not configured</p>
+  </div>
+  <div class="pay-method">
+   <strong>Nagad</strong>
+   <p id="nagadDisplay">Not configured</p>
+  </div>
+  <p class="muted">Send the exact activation fee to one of the configured numbers. Then submit your payment details below.</p>
+  <form id="activationForm">
+   <select id="paymentMethod" required>
+    <option value="">Select payment method</option>
+    <option value="bkash">bKash</option>
+    <option value="nagad">Nagad</option>
+   </select>
+   <input id="senderNumber" placeholder="Your payment sender number" inputmode="numeric" required>
+   <input id="transactionId" placeholder="Transaction ID" required>
+   <button class="primary" id="activationSubmit">Submit Payment Details</button>
+  </form>
+  <div id="activationMessage" class="msg"></div>
+  <button class="logout" onclick="logout()">Logout</button>
  </div>
 </main>
 
@@ -180,7 +221,29 @@ header{height:75px;background:white;display:flex;align-items:center;justify-cont
 <section id="profile" class="page">
  <h2>👤 My Profile</h2>
  <div class="panel"><h3>Account Details</h3><p id="profileEmail" class="muted"></p><p id="profileId" class="muted"></p><p id="profileStatus" class="muted"></p></div>
+ <button id="adminEntry" class="admin-entry hidden" onclick="openAdmin()">⚙️ Admin Panel</button>
  <button class="logout" onclick="logout()">Logout</button>
+</section>
+
+<section id="adminPanel" class="page">
+ <h2>⚙️ Admin Panel</h2>
+ <div class="panel">
+  <h3>Activation Settings</h3>
+  <label>Activation Fee (BDT)</label>
+  <input id="adminFee" type="number" min="1" max="100000">
+  <label>bKash Number</label>
+  <input id="adminBkash" inputmode="numeric" placeholder="01XXXXXXXXX">
+  <label>Nagad Number</label>
+  <input id="adminNagad" inputmode="numeric" placeholder="01XXXXXXXXX">
+  <button class="primary" onclick="saveActivationSettings()">Save Settings</button>
+  <div id="adminSettingsMessage" class="msg"></div>
+ </div>
+ <div class="panel">
+  <h3>Pending Activation Requests</h3>
+  <button class="admin-entry" onclick="loadActivationRequests()">↻ Refresh Requests</button>
+  <div id="activationRequests" class="muted">Loading...</div>
+ </div>
+ <button class="logout" onclick="go('profile')">Back to Profile</button>
 </section>
 
 <section id="tasks" class="page">
@@ -223,10 +286,10 @@ function showForm(type){
  submitBtn.textContent=type==='login'?'Login':'Create Account';
  message.textContent='';
 }
-async function request(path,body,token){
+async function request(path,body,token,method){
  const headers={'Content-Type':'application/json'};
  if(token)headers.Authorization='Bearer '+token;
- const res=await fetch(path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined});
+ const res=await fetch(path,{method:method||(body?'POST':'GET'),headers,body:body?JSON.stringify(body):undefined});
  const data=await res.json();
  if(!res.ok)throw new Error(data.error||'Request failed');
  return data;
@@ -244,15 +307,127 @@ async function loadDashboard(){
  const token=sessionStorage.getItem('earnova_token');if(!token)return;
  try{
   const data=await request('/api/auth/me',null,token);
-  auth.classList.add('hidden');app.classList.remove('hidden');
   const u=data.user;
+  auth.classList.add('hidden');
+  if(u.activation_status!=='active'){
+   app.classList.add('hidden');
+   activationApp.classList.remove('hidden');
+   await loadActivationSettings();
+   return;
+  }
+  activationApp.classList.add('hidden');
+  app.classList.remove('hidden');
   const name=u.email.split('@')[0];
   firstName.textContent=name;avatar.textContent=name[0].toUpperCase();
   balance.textContent='$'+Number(u.balance).toFixed(2);
   profileEmail.textContent='Email: '+u.email;
-  profileId.textContent='Account ID: '+(u.id??'—');
-  profileStatus.textContent='Status: '+(u.status??'Active');
- }catch(e){sessionStorage.removeItem('earnova_token');}
+  profileId.textContent='User ID: '+(u.user_code||'—');
+  profileStatus.textContent='Status: Active';
+  try{
+   await request('/api/admin/me',null,token);
+   adminEntry.classList.remove('hidden');
+  }catch(e){adminEntry.classList.add('hidden');}
+ }catch(e){
+  sessionStorage.removeItem('earnova_token');
+  activationApp.classList.add('hidden');
+  app.classList.add('hidden');
+  auth.classList.remove('hidden');
+ }
+}
+
+async function loadActivationSettings(){
+ const data=await request('/api/activation/settings');
+ const a=data.activation;
+ activationFee.textContent='৳'+a.fee_bdt;
+ bkashDisplay.textContent=a.bkash_number||'Not configured yet';
+ nagadDisplay.textContent=a.nagad_number||'Not configured yet';
+}
+
+activationForm.addEventListener('submit',async e=>{
+ e.preventDefault();
+ const btn=activationSubmit;
+ btn.disabled=true;
+ activationMessage.textContent='Submitting...';
+ try{
+  const token=sessionStorage.getItem('earnova_token');
+  const data=await request('/api/activation/submit',{
+   payment_method:paymentMethod.value,
+   sender_number:senderNumber.value,
+   transaction_id:transactionId.value
+  },token);
+  activationMessage.textContent='Payment details submitted. Your request is pending admin verification.';
+  activationForm.reset();
+ }catch(err){activationMessage.textContent=err.message;}
+ finally{btn.disabled=false;}
+});
+
+async function openAdmin(){
+ go('adminPanel');
+ await loadAdminSettings();
+ await loadActivationRequests();
+}
+
+async function loadAdminSettings(){
+ try{
+  const token=sessionStorage.getItem('earnova_token');
+  const data=await request('/api/admin/activation/settings',null,token);
+  adminFee.value=data.activation.fee_bdt;
+  adminBkash.value=data.activation.bkash_number;
+  adminNagad.value=data.activation.nagad_number;
+ }catch(e){adminSettingsMessage.textContent=e.message;}
+}
+
+async function saveActivationSettings(){
+ try{
+  const token=sessionStorage.getItem('earnova_token');
+  await request('/api/admin/activation/settings',{
+   fee_bdt:Number(adminFee.value),
+   bkash_number:adminBkash.value,
+   nagad_number:adminNagad.value
+  },token,'PUT');
+  adminSettingsMessage.textContent='Settings saved successfully.';
+  await loadActivationSettings();
+ }catch(e){adminSettingsMessage.textContent=e.message;}
+}
+
+async function loadActivationRequests(){
+ const box=activationRequests;
+ box.textContent='Loading...';
+ try{
+  const token=sessionStorage.getItem('earnova_token');
+  const data=await request('/api/admin/activation/requests?status=pending',null,token);
+  if(!data.requests||!data.requests.length){
+   box.textContent='No pending activation requests.';
+   return;
+  }
+  box.innerHTML='';
+  data.requests.forEach(r=>{
+   const item=document.createElement('div');
+   item.className='request-row';
+   const details=document.createElement('div');
+   details.textContent='User: '+r.user_code+' | '+r.email+' | '+r.payment_method+' | Sender: '+r.sender_number+' | TxID: '+r.transaction_id+' | Amount: ৳'+r.amount_bdt;
+   item.appendChild(details);
+   const actions=document.createElement('div');
+   actions.className='admin-actions';
+   const yes=document.createElement('button');
+   yes.className='approve';yes.textContent='Approve';
+   yes.onclick=()=>reviewActivation(r.request_id,'approve');
+   const no=document.createElement('button');
+   no.className='reject';no.textContent='Reject';
+   no.onclick=()=>reviewActivation(r.request_id,'reject');
+   actions.append(yes,no);item.appendChild(actions);box.appendChild(item);
+  });
+ }catch(e){box.textContent=e.message;}
+}
+
+async function reviewActivation(id,decision){
+ const note=prompt('Optional review note:')||'';
+ if(!confirm('Are you sure you want to '+decision+' this payment request?'))return;
+ try{
+  const token=sessionStorage.getItem('earnova_token');
+  await request('/api/admin/activation/requests/'+id+'/review',{decision,note},token);
+  await loadActivationRequests();
+ }catch(e){alert(e.message);}
 }
 function go(id,btn){
  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
