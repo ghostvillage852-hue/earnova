@@ -354,6 +354,11 @@ def home():
     return send_from_directory(BASE_DIR, "website.html")
 
 
+@app.get("/sw.js")
+def monetag_verification():
+    return send_from_directory(BASE_DIR, "sw.js")
+
+
 @app.get("/health")
 def health():
     try:
