@@ -914,7 +914,9 @@ def admin_adjust_balance(user_code):
             target = conn.execute("""
                 SELECT id, balance_cents
                 FROM users
-                WHERE user_code = %s AND status = 'active'
+                WHERE user_code = %s
+                  AND status = 'active'
+                  AND activation_status = 'active'
                 FOR UPDATE
             """, (user_code,)).fetchone()
 
