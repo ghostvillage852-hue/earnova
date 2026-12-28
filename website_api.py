@@ -54,6 +54,36 @@ def ensure_schema():
             """)
 
             conn.execute("""
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS user_code VARCHAR(6)
+            """)
+
+            missing_users = conn.execute(
+                "SELECT id FROM users WHERE user_code IS NULL ORDER BY id"
+            ).fetchall()
+
+            for (existing_user_id,) in missing_users:
+                while True:
+                    candidate = str(100000 + secrets.randbelow(900000))
+                    updated = conn.execute("""
+                        UPDATE users
+                        SET user_code = %s
+                        WHERE id = %s
+                          AND user_code IS NULL
+                          AND NOT EXISTS (
+                              SELECT 1 FROM users WHERE user_code = %s
+                          )
+                        RETURNING id
+                    """, (candidate, existing_user_id, candidate)).fetchone()
+                    if updated:
+                        break
+
+            conn.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS users_user_code_unique
+                ON users(user_code)
+            """)
+
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS user_sessions (
                     id BIGSERIAL PRIMARY KEY,
                     user_id BIGINT NOT NULL REFERENCES users(id)
@@ -178,7 +208,7 @@ def authenticated_user():
 
     with get_db() as conn:
         row = conn.execute("""
-            SELECT u.id, u.email, u.balance_cents, u.status, u.role
+            SELECT u.id, u.email, u.balance_cents, u.status, u.role, u.user_code
             FROM user_sessions s
             JOIN users u ON u.id = s.user_id
             WHERE s.token_hash = %s
@@ -192,7 +222,8 @@ def authenticated_user():
         "id": row[0],
         "email": row[1],
         "balance_cents": row[2],
-        "role": row[4]
+        "role": row[4],
+        "user_code": row[5]
     }
 
 
@@ -247,11 +278,17 @@ def register():
 
     try:
         with get_db() as conn:
-            row = conn.execute("""
-                INSERT INTO users (email, password_hash)
-                VALUES (%s, %s)
-                RETURNING id, email
-            """, (email, password_hash)).fetchone()
+            while True:
+                code = str(100000 + secrets.randbelow(900000))
+                row = conn.execute(
+                    "INSERT INTO users (email, password_hash, user_code) "
+                    "VALUES (%s, %s, %s) "
+                    "ON CONFLICT (user_code) DO NOTHING "
+                    "RETURNING id, email, user_code",
+                    (email, password_hash, code)
+                ).fetchone()
+                if row:
+                    break
 
         token = create_session(row[0])
 
@@ -260,7 +297,7 @@ def register():
             "message": "Account created",
             "token": token,
             "user": {
-                "id": row[0],
+                "user_code": row[2],
                 "email": row[1],
                 "balance": "0.00"
             }
@@ -285,7 +322,7 @@ def login():
 
     with get_db() as conn:
         row = conn.execute("""
-            SELECT id, email, password_hash, balance_cents, status
+            SELECT id, email, password_hash, balance_cents, status, user_code
             FROM users WHERE email = %s
         """, (email,)).fetchone()
 
@@ -312,7 +349,7 @@ def login():
         "ok": True,
         "token": token,
         "user": {
-            "id": row[0],
+            "user_code": row[5],
             "email": row[1],
             "balance": f"{row[3] / 100:.2f}"
         }
@@ -328,7 +365,7 @@ def me():
     return jsonify({
         "ok": True,
         "user": {
-            "id": user["id"],
+            "user_code": user["user_code"],
             "email": user["email"],
             "balance": f'{user["balance_cents"] / 100:.2f}'
         }
