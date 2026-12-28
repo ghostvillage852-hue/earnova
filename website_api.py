@@ -178,7 +178,7 @@ def authenticated_user():
 
     with get_db() as conn:
         row = conn.execute("""
-            SELECT u.id, u.email, u.balance_cents, u.status
+            SELECT u.id, u.email, u.balance_cents, u.status, u.role
             FROM user_sessions s
             JOIN users u ON u.id = s.user_id
             WHERE s.token_hash = %s
@@ -191,7 +191,8 @@ def authenticated_user():
     return {
         "id": row[0],
         "email": row[1],
-        "balance_cents": row[2]
+        "balance_cents": row[2],
+        "role": row[4]
     }
 
 
@@ -409,6 +410,27 @@ def admin_bootstrap():
         "ok": True,
         "message": "Admin account created",
         "user": {"id": row[0], "email": row[1], "role": row[2]}
+    })
+
+
+
+@app.get("/api/admin/me")
+def admin_me():
+    user = authenticated_user()
+
+    if not user:
+        return error("Authentication required", 401)
+
+    if user.get("role") != "admin":
+        return error("Admin access required", 403)
+
+    return jsonify({
+        "ok": True,
+        "user": {
+            "id": user["id"],
+            "email": user["email"],
+            "role": user["role"]
+        }
     })
 
 @app.post("/api/auth/logout")
