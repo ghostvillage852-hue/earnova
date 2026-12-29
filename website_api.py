@@ -71,6 +71,16 @@ def ensure_schema():
             """)
 
             conn.execute("""
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS balance_bdt_paisa BIGINT NOT NULL DEFAULT 0
+            """)
+
+            conn.execute("""
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS preferred_currency VARCHAR(3) NOT NULL DEFAULT 'BDT'
+            """)
+
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS platform_settings (
                     setting_key VARCHAR(60) PRIMARY KEY,
                     setting_value TEXT NOT NULL,
@@ -84,7 +94,10 @@ def ensure_schema():
                 VALUES ('activation_fee_bdt', '30'),
                        ('bkash_number', ''),
                        ('nagad_number', ''),
-                       ('referral_reward_cents', '50')
+                       ('referral_reward_cents', '50'),
+                       ('activation_bonus_bdt', '30'),
+                       ('referral_reward_bdt', '60'),
+                       ('minimum_withdrawal_bdt', '500')
                 ON CONFLICT (setting_key) DO NOTHING
             """)
 
@@ -179,6 +192,27 @@ def ensure_schema():
                 ON wallet_transactions(user_id, created_at DESC)
             """)
 
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS bdt_wallet_transactions (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL REFERENCES users(id),
+                    entry_type VARCHAR(10) NOT NULL
+                        CHECK (entry_type IN ('credit', 'debit')),
+                    category VARCHAR(30) NOT NULL,
+                    amount_paisa BIGINT NOT NULL CHECK (amount_paisa > 0),
+                    reference VARCHAR(120) UNIQUE NOT NULL,
+                    description TEXT,
+                    status VARCHAR(20) NOT NULL DEFAULT 'posted'
+                        CHECK (status IN ('pending', 'posted', 'reversed')),
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS bdt_wallet_user_history_idx
+                ON bdt_wallet_transactions(user_id, created_at DESC)
+            """)
+
 
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS admin_audit_logs (
@@ -224,6 +258,22 @@ def ensure_schema():
                         REFERENCES wallet_transactions(id),
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 )
+            """)
+
+            conn.execute("""
+                ALTER TABLE referral_rewards
+                ADD COLUMN IF NOT EXISTS amount_paisa BIGINT
+            """)
+
+            conn.execute("""
+                ALTER TABLE referral_rewards
+                ALTER COLUMN amount_cents DROP NOT NULL
+            """)
+
+            conn.execute("""
+                ALTER TABLE referral_rewards
+                ADD COLUMN IF NOT EXISTS bdt_wallet_transaction_id BIGINT
+                UNIQUE REFERENCES bdt_wallet_transactions(id)
             """)
 
             conn.execute("""
@@ -287,6 +337,49 @@ def apply_wallet_transaction(user_id, entry_type, category,
         ))
 
         return row[0]
+
+def apply_bdt_wallet_credit(user_id, category, amount_paisa,
+                            reference, description=""):
+    if category not in {"activation_bonus", "referral", "admin_adjustment"}:
+        raise ValueError("Invalid BDT wallet category")
+
+    if not isinstance(amount_paisa, int) or amount_paisa <= 0:
+        raise ValueError("Amount must be positive paisa")
+
+    if not isinstance(reference, str) or not reference.strip():
+        raise ValueError("Unique transaction reference is required")
+
+    with get_db() as conn:
+        existing = conn.execute("""
+            SELECT id FROM bdt_wallet_transactions
+            WHERE reference = %s
+        """, (reference.strip(),)).fetchone()
+
+        if existing:
+            return False
+
+        updated = conn.execute("""
+            UPDATE users
+            SET balance_bdt_paisa = balance_bdt_paisa + %s
+            WHERE id = %s AND status = 'active'
+            RETURNING id
+        """, (amount_paisa, user_id)).fetchone()
+
+        if not updated:
+            raise ValueError("User unavailable")
+
+        conn.execute("""
+            INSERT INTO bdt_wallet_transactions
+            (user_id, entry_type, category, amount_paisa,
+             reference, description)
+            VALUES (%s, 'credit', %s, %s, %s, %s)
+        """, (
+            user_id, category, amount_paisa,
+            reference.strip(), description
+        ))
+
+    return True
+
 
 def error(message, status=400):
     return jsonify({"ok": False, "error": message}), status
@@ -502,6 +595,8 @@ def me():
             "user_code": user["user_code"],
             "email": user["email"],
             "balance": f'{user["balance_cents"] / 100:.2f}',
+            "balance_bdt": f'{user["balance_bdt_paisa"] / 100:.2f}',
+            "preferred_currency": user["preferred_currency"],
             "activation_status": user["activation_status"]
         }
     })
@@ -618,19 +713,21 @@ def referral_me():
                     (SELECT COUNT(*) FROM users
                      WHERE referred_by = %s),
                     (SELECT COUNT(*) FROM referral_rewards
-                     WHERE referrer_user_id = %s),
-                    (SELECT COALESCE(SUM(amount_cents), 0)
+                     WHERE referrer_user_id = %s
+                       AND amount_paisa IS NOT NULL),
+                    (SELECT COALESCE(SUM(amount_paisa), 0)
                      FROM referral_rewards
-                     WHERE referrer_user_id = %s)
+                     WHERE referrer_user_id = %s
+                       AND amount_paisa IS NOT NULL)
             """, (user["id"], user["id"], user["id"])).fetchone()
 
             setting = conn.execute("""
                 SELECT setting_value
                 FROM platform_settings
-                WHERE setting_key = 'referral_reward_cents'
+                WHERE setting_key = 'referral_reward_bdt'
             """).fetchone()
 
-        reward_cents = int(setting[0]) if setting else 50
+        reward_taka = int(setting[0]) if setting else 60
 
         return jsonify({
             "ok": True,
@@ -639,7 +736,8 @@ def referral_me():
                 "total_invites": stats[0],
                 "activated_referrals": stats[1],
                 "total_rewards": f"{stats[2] / 100:.2f}",
-                "reward_per_activation": f"{reward_cents / 100:.2f}"
+                "reward_per_activation": str(reward_taka),
+                "currency": "BDT"
             }
         })
 
@@ -662,23 +760,39 @@ def wallet_history():
 
     with get_db() as conn:
         rows = conn.execute("""
-            SELECT id, entry_type, category, amount_cents,
+            SELECT currency, id, entry_type, category, amount_minor,
                    reference, description, status, created_at
-            FROM wallet_transactions
-            WHERE user_id = %s
+            FROM (
+                SELECT
+                    'USD' AS currency, id, entry_type, category,
+                    amount_cents AS amount_minor,
+                    reference, description, status, created_at
+                FROM wallet_transactions
+                WHERE user_id = %s
+
+                UNION ALL
+
+                SELECT
+                    'BDT' AS currency, id, entry_type, category,
+                    amount_paisa AS amount_minor,
+                    reference, description, status, created_at
+                FROM bdt_wallet_transactions
+                WHERE user_id = %s
+            ) AS combined_transactions
             ORDER BY created_at DESC, id DESC
             LIMIT %s
-        """, (user["id"], limit)).fetchall()
+        """, (user["id"], user["id"], limit)).fetchall()
 
     transactions = [{
-        "id": row[0],
-        "type": row[1],
-        "category": row[2],
-        "amount": f"{row[3] / 100:.2f}",
-        "reference": row[4],
-        "description": row[5],
-        "status": row[6],
-        "created_at": row[7].isoformat()
+        "currency": row[0],
+        "id": row[1],
+        "type": row[2],
+        "category": row[3],
+        "amount": f"{row[4] / 100:.2f}",
+        "reference": row[5],
+        "description": row[6],
+        "status": row[7],
+        "created_at": row[8].isoformat()
     } for row in rows]
 
     return jsonify({
@@ -765,14 +879,14 @@ def admin_referral_settings():
         row = conn.execute("""
             SELECT setting_value
             FROM platform_settings
-            WHERE setting_key = 'referral_reward_cents'
+            WHERE setting_key = 'referral_reward_bdt'
         """).fetchone()
 
-    cents = int(row[0]) if row else 50
+    taka = int(row[0]) if row else 60
     return jsonify({
         "ok": True,
         "referral": {
-            "reward_usd": f"{cents / 100:.2f}"
+            "reward_bdt": taka
         }
     })
 
@@ -784,31 +898,27 @@ def update_admin_referral_settings():
         return failure
 
     data = request.get_json(silent=True) or {}
-    amount = str(data.get("reward_usd", "")).strip()
+    amount = str(data.get("reward_bdt", "")).strip()
 
-    if not re.fullmatch(r"(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,2})?", amount):
-        return error("Enter a valid reward amount (up to 2 decimal places)")
+    if not re.fullmatch(r"[1-9][0-9]{0,4}", amount):
+        return error("Enter a valid BDT reward amount")
 
-    parts = amount.split(".")
-    cents = int(parts[0]) * 100
-    if len(parts) == 2:
-        cents += int(parts[1].ljust(2, "0"))
-
-    if cents < 1 or cents > 100000:
-        return error("Reward must be between $0.01 and $1000.00")
+    taka = int(amount)
+    if taka < 1 or taka > 100000:
+        return error("Reward must be between ৳1 and ৳100000")
 
     with get_db() as conn:
         conn.execute("""
             INSERT INTO platform_settings (setting_key, setting_value)
-            VALUES ('referral_reward_cents', %s)
+            VALUES ('referral_reward_bdt', %s)
             ON CONFLICT (setting_key)
             DO UPDATE SET setting_value = EXCLUDED.setting_value
-        """, (str(cents),))
+        """, (str(taka),))
 
     return jsonify({
         "ok": True,
         "message": "Referral reward updated",
-        "reward_usd": f"{cents / 100:.2f}"
+        "reward_bdt": taka
     })
 
 
@@ -966,6 +1076,38 @@ def admin_review_activation(request_id):
                     WHERE id = %s
                 """, (payment[1],))
 
+                bonus_setting = conn.execute("""
+                    SELECT setting_value
+                    FROM platform_settings
+                    WHERE setting_key = 'activation_bonus_bdt'
+                """).fetchone()
+
+                bonus_taka = int(bonus_setting[0]) if bonus_setting else 30
+                if bonus_taka < 0 or bonus_taka > 100000:
+                    raise ValueError("Invalid activation bonus setting")
+
+                if bonus_taka > 0:
+                    bonus_row = conn.execute("""
+                        INSERT INTO bdt_wallet_transactions
+                        (user_id, entry_type, category, amount_paisa,
+                         reference, description)
+                        VALUES (%s, 'credit', 'activation_bonus', %s, %s, %s)
+                        ON CONFLICT (reference) DO NOTHING
+                        RETURNING id
+                    """, (
+                        payment[1],
+                        bonus_taka * 100,
+                        f"activation_bonus:{request_id}",
+                        "One-time account activation bonus"
+                    )).fetchone()
+
+                    if bonus_row:
+                        conn.execute("""
+                            UPDATE users
+                            SET balance_bdt_paisa = balance_bdt_paisa + %s
+                            WHERE id = %s
+                        """, (bonus_taka * 100, payment[1]))
+
                 referred = conn.execute("""
                     SELECT referred_by
                     FROM users
@@ -977,46 +1119,66 @@ def admin_review_activation(request_id):
                     setting = conn.execute("""
                         SELECT setting_value
                         FROM platform_settings
-                        WHERE setting_key = 'referral_reward_cents'
+                        WHERE setting_key = 'referral_reward_bdt'
                     """).fetchone()
 
-                    reward_cents = int(setting[0]) if setting else 50
-                    if reward_cents <= 0 or reward_cents > 10000000:
-                        raise ValueError("Invalid referral reward setting")
+                    reward_taka = int(setting[0]) if setting else 60
+                    if reward_taka <= 0 or reward_taka > 100000:
+                        raise ValueError("Invalid BDT referral reward setting")
+
+                    reward_paisa = reward_taka * 100
 
                     credited = conn.execute("""
-                        UPDATE users
-                        SET balance_cents = balance_cents + %s
+                        SELECT id
+                        FROM users
                         WHERE id = %s
                           AND status = 'active'
                           AND activation_status = 'active'
-                        RETURNING id
-                    """, (reward_cents, referred[0])).fetchone()
+                        FOR UPDATE
+                    """, (referred[0],)).fetchone()
 
                     if credited:
-                        wallet_row = conn.execute("""
-                            INSERT INTO wallet_transactions
-                            (user_id, entry_type, category, amount_cents,
-                             reference, description)
-                            VALUES (%s, 'credit', 'referral', %s, %s, %s)
-                            RETURNING id
-                        """, (
-                            referred[0],
-                            reward_cents,
-                            f"referral_activation:{request_id}",
-                            "Referral reward for activated member"
-                        )).fetchone()
-
-                        conn.execute("""
+                        reward_record = conn.execute("""
                             INSERT INTO referral_rewards
                             (referrer_user_id, referred_user_id,
-                             activation_payment_id, amount_cents,
-                             wallet_transaction_id)
-                            VALUES (%s, %s, %s, %s, %s)
+                             activation_payment_id, amount_paisa)
+                            VALUES (%s, %s, %s, %s)
+                            ON CONFLICT DO NOTHING
+                            RETURNING id
                         """, (
                             referred[0], payment[1], request_id,
-                            reward_cents, wallet_row[0]
-                        ))
+                            reward_paisa
+                        )).fetchone()
+
+                        if reward_record:
+                            wallet_row = conn.execute("""
+                                INSERT INTO bdt_wallet_transactions
+                                (user_id, entry_type, category, amount_paisa,
+                                 reference, description)
+                                VALUES (%s, 'credit', 'referral', %s, %s, %s)
+                                ON CONFLICT (reference) DO NOTHING
+                                RETURNING id
+                            """, (
+                                referred[0],
+                                reward_paisa,
+                                f"referral_bdt_activation:{request_id}",
+                                "BDT referral reward for activated member"
+                            )).fetchone()
+
+                            if not wallet_row:
+                                raise ValueError("Referral transaction already exists")
+
+                            conn.execute("""
+                                UPDATE referral_rewards
+                                SET bdt_wallet_transaction_id = %s
+                                WHERE id = %s
+                            """, (wallet_row[0], reward_record[0]))
+
+                            conn.execute("""
+                                UPDATE users
+                                SET balance_bdt_paisa = balance_bdt_paisa + %s
+                                WHERE id = %s
+                            """, (reward_paisa, referred[0]))
 
             conn.execute("""
                 INSERT INTO activation_audit_logs
